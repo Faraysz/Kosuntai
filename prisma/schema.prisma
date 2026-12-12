@@ -1,0 +1,55 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id        String     @id @default(cuid())
+  email     String     @unique
+  password  String
+  name      String
+  kosName   String?
+  createdAt DateTime   @default(now())
+  penghuni  Penghuni[]
+}
+
+model Penghuni {
+  id           String       @id @default(cuid())
+  userId       String
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nama         String
+  noKamar      String
+  noHp         String
+  tarifBulanan Int
+  tanggalMasuk DateTime
+  status       String       @default("aktif") // "aktif" | "keluar"
+  createdAt    DateTime     @default(now())
+  pembayaran   Pembayaran[]
+
+  @@unique([userId, noKamar])
+  @@index([userId, status])
+}
+
+model Pembayaran {
+  id           String    @id @default(cuid())
+  penghuniId   String
+  penghuni     Penghuni  @relation(fields: [penghuniId], references: [id], onDelete: Cascade)
+  bulan        Int       // 1 - 12
+  tahun        Int       // contoh: 2026
+  jumlahBayar  Int
+  statusBayar  String    // "lunas", "setengah", "dp", "belum_bayar"
+  keterangan   String?
+  tanggalBayar DateTime?
+  jatuhTempo   DateTime
+  createdAt    DateTime  @default(now())
+
+  @@unique([penghuniId, bulan, tahun])
+  @@index([penghuniId, tahun, bulan])
+  @@index([jatuhTempo])
+  @@index([statusBayar])
+}
