@@ -35,6 +35,43 @@ export const NAMA_BULAN_SINGKAT = [
   "Des",
 ] as const;
 
+export type TipeSewaType = "bulanan" | "mingguan" | "harian";
+
+export const TIPE_SEWA_META: Record<
+  TipeSewaType,
+  {
+    label: string;
+    unitLabel: string;
+    shortUnit: string;
+    defaultTarif: number;
+  }
+> = {
+  bulanan: {
+    label: "Bulanan",
+    unitLabel: "bulan",
+    shortUnit: "bln",
+    defaultTarif: 1000000,
+  },
+  mingguan: {
+    label: "Mingguan",
+    unitLabel: "minggu",
+    shortUnit: "mgg",
+    defaultTarif: 150000,
+  },
+  harian: {
+    label: "Harian",
+    unitLabel: "hari",
+    shortUnit: "hr",
+    defaultTarif: 35000,
+  },
+};
+
+export function getTipeSewaMeta(tipe?: string | null) {
+  if (tipe === "mingguan") return TIPE_SEWA_META.mingguan;
+  if (tipe === "harian") return TIPE_SEWA_META.harian;
+  return TIPE_SEWA_META.bulanan;
+}
+
 export function getNamaBulan(bulan: number): string {
   return NAMA_BULAN[bulan - 1] ?? `Bulan ${bulan}`;
 }
@@ -76,6 +113,20 @@ export function formatDateInput(date: Date | string): string {
   return `${year}-${month}-${day}`;
 }
 
+export function parseLocalDate(dateStr: string): Date {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (y && m && d) {
+    return new Date(y, m - 1, d, 0, 0, 0, 0);
+  }
+  return new Date(dateStr);
+}
+
+export function addDays(date: Date, days: number): Date {
+  const d = new Date(date);
+  d.setDate(d.getDate() + days);
+  return d;
+}
+
 export function addMonthsToBulanTahun(
   startBulan: number,
   startTahun: number,
@@ -85,6 +136,44 @@ export function addMonthsToBulanTahun(
   const tahun = Math.floor(totalMonths / 12);
   const bulan = (totalMonths % 12) + 1;
   return { bulan, tahun };
+}
+
+export function buildBulananPeriodeKey(bulan: number, tahun: number): string {
+  return `bulanan:${tahun}-${String(bulan).padStart(2, "0")}`;
+}
+
+export function buildDatePeriodeKey(
+  tipe: "mingguan" | "harian",
+  startDate: Date
+): string {
+  return `${tipe}:${formatDateInput(startDate)}`;
+}
+
+export function formatPembayaranPeriode(item: {
+  tipePeriode?: string | null;
+  bulan: number;
+  tahun: number;
+  jumlahUnit?: number | null;
+  periodeMulai?: Date | string | null;
+  periodeSelesai?: Date | string | null;
+}): string {
+  const tipe = item.tipePeriode || "bulanan";
+  if (tipe === "bulanan") {
+    return formatBulanTahun(item.bulan, item.tahun);
+  }
+
+  const unit = item.jumlahUnit || 1;
+  const start = item.periodeMulai ? formatDate(item.periodeMulai) : null;
+  const end = item.periodeSelesai ? formatDate(item.periodeSelesai) : null;
+  const shortUnit = tipe === "mingguan" ? "mgg" : "hr";
+
+  if (start && end) {
+    return `${start} – ${end} (${unit} ${shortUnit})`;
+  }
+  if (start) {
+    return `${start} (${unit} ${shortUnit})`;
+  }
+  return `${formatBulanTahun(item.bulan, item.tahun)} (${unit} ${shortUnit})`;
 }
 
 /**

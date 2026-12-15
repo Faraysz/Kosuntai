@@ -25,7 +25,8 @@ model Penghuni {
   nama         String
   noKamar      String
   noHp         String
-  tarifBulanan Int
+  tipeSewa     String       @default("bulanan") // "bulanan" | "mingguan" | "harian"
+  tarifBulanan Int          // Tarif per unit periode (bulan / minggu / hari)
   tanggalMasuk DateTime
   status       String       @default("aktif") // "aktif" | "keluar"
   createdAt    DateTime     @default(now())
@@ -36,19 +37,24 @@ model Penghuni {
 }
 
 model Pembayaran {
-  id           String    @id @default(cuid())
-  penghuniId   String
-  penghuni     Penghuni  @relation(fields: [penghuniId], references: [id], onDelete: Cascade)
-  bulan        Int       // 1 - 12
-  tahun        Int       // contoh: 2026
-  jumlahBayar  Int
-  statusBayar  String    // "lunas", "setengah", "dp", "belum_bayar"
-  keterangan   String?
-  tanggalBayar DateTime?
-  jatuhTempo   DateTime
-  createdAt    DateTime  @default(now())
+  id             String    @id @default(cuid())
+  penghuniId     String
+  penghuni       Penghuni  @relation(fields: [penghuniId], references: [id], onDelete: Cascade)
+  tipePeriode    String    @default("bulanan") // "bulanan" | "mingguan" | "harian"
+  periodeKey     String    // "bulanan:2026-12" | "mingguan:2026-12-15" | "harian:2026-12-15"
+  bulan          Int       // 1 - 12 (bulan mulai / tagihan)
+  tahun          Int       // contoh: 2026
+  jumlahUnit     Int       @default(1) // jumlah bulan / minggu / hari per record
+  periodeMulai   DateTime? // tanggal mulai periode (wajib untuk harian/mingguan)
+  periodeSelesai DateTime? // tanggal selesai periode (check-out / akhir minggu)
+  jumlahBayar    Int
+  statusBayar    String    // "lunas", "setengah", "dp", "belum_bayar"
+  keterangan     String?
+  tanggalBayar   DateTime?
+  jatuhTempo     DateTime
+  createdAt      DateTime  @default(now())
 
-  @@unique([penghuniId, bulan, tahun])
+  @@unique([penghuniId, periodeKey])
   @@index([penghuniId, tahun, bulan])
   @@index([jatuhTempo])
   @@index([statusBayar])

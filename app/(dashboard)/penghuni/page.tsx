@@ -25,28 +25,40 @@ async function PenghuniPageContent() {
     include: {
       pembayaran: {
         select: {
+          tipePeriode: true,
           bulan: true,
           tahun: true,
           statusBayar: true,
+          periodeSelesai: true,
+          createdAt: true,
         },
+        orderBy: { createdAt: "desc" },
       },
     },
     orderBy: [{ status: "asc" }, { noKamar: "asc" }],
   });
 
   const items: PenghuniListItem[] = penghuniList.map((p) => {
-    const currentPay = p.pembayaran.find(
-      (pay) => pay.bulan === currentMonth && pay.tahun === currentYear
-    );
+    const latestPay =
+      p.tipeSewa === "bulanan"
+        ? p.pembayaran.find(
+            (pay) =>
+              pay.tipePeriode === "bulanan" &&
+              pay.bulan === currentMonth &&
+              pay.tahun === currentYear
+          )
+        : p.pembayaran[0];
+
     return {
       id: p.id,
       nama: p.nama,
       noKamar: p.noKamar,
       noHp: p.noHp,
+      tipeSewa: p.tipeSewa,
       tarifBulanan: p.tarifBulanan,
       tanggalMasuk: p.tanggalMasuk.toISOString(),
       status: p.status,
-      currentMonthStatus: currentPay?.statusBayar ?? "belum_bayar",
+      currentMonthStatus: latestPay?.statusBayar ?? "belum_bayar",
       totalRiwayat: p.pembayaran.length,
     };
   });

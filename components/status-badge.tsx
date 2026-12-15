@@ -1,5 +1,5 @@
 import { Badge } from "@/components/ui/badge";
-import { getStatusBayarMeta } from "@/lib/utils";
+import { getStatusBayarMeta, getTipeSewaMeta } from "@/lib/utils";
 
 export function PaymentStatusBadge({ status }: { status: string }) {
   const meta = getStatusBayarMeta(status);
@@ -40,4 +40,11 @@ export function ResidentStatusBadge({ status }: { status: string }) {
       Keluar
     </Badge>
   );
+}
+
+export function RentalTypeBadge({ tipe }: { tipe?: string | null }) {
+  const meta = getTipeSewaMeta(tipe);
+  const variant =
+    tipe === "harian" ? "default" : tipe === "mingguan" ? "outline" : "secondary";
+  return <Badge variant={variant}>{meta.label}</Badge>;
 }

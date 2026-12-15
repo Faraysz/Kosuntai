@@ -20,10 +20,11 @@ export const penghuniSchema = z.object({
     .min(8, "Nomor HP minimal 8 digit")
     .max(20, "Nomor HP maksimal 20 karakter")
     .regex(/^[0-9+\-\s()]+$/, "Nomor HP hanya boleh berisi angka dan simbol telepon"),
+  tipeSewa: z.enum(["bulanan", "mingguan", "harian"]),
   tarifBulanan: z.coerce
     .number()
     .int("Tarif harus bilangan bulat")
-    .min(50000, "Tarif minimal Rp 50.000")
+    .min(5000, "Tarif minimal Rp 5.000")
     .max(100000000, "Tarif terlalu besar"),
   tanggalMasuk: z.string().min(1, "Tanggal masuk wajib diisi"),
   status: z.enum(["aktif", "keluar"]),
@@ -38,12 +39,32 @@ export const PERIODE_OPTIONS = [
   { value: "custom", label: "Custom Bulan", months: 0 },
 ] as const;
 
+export const MINGGUAN_OPTIONS = [
+  { value: "1", label: "1 Minggu (7 Hari)" },
+  { value: "2", label: "2 Minggu (14 Hari)" },
+  { value: "3", label: "3 Minggu (21 Hari)" },
+  { value: "4", label: "4 Minggu (28 Hari)" },
+  { value: "custom", label: "Custom Minggu" },
+] as const;
+
+export const HARIAN_OPTIONS = [
+  { value: "1", label: "1 Hari" },
+  { value: "2", label: "2 Hari" },
+  { value: "3", label: "3 Hari" },
+  { value: "4", label: "4 Hari" },
+  { value: "5", label: "5 Hari" },
+  { value: "custom", label: "Custom Hari" },
+] as const;
+
 export const pembayaranBatchSchema = z
   .object({
     penghuniId: z.string().min(1, "Pilih penghuni terlebih dahulu"),
-    bulanMulai: z.coerce.number().int().min(1).max(12),
-    tahunMulai: z.coerce.number().int().min(2020).max(2100),
-    periodeTipe: z.enum(["1", "2", "3", "6", "12", "custom"]),
+    tipePeriode: z.enum(["bulanan", "mingguan", "harian"]).default("bulanan"),
+    bulanMulai: z.coerce.number().int().min(1).max(12).optional(),
+    tahunMulai: z.coerce.number().int().min(2020).max(2100).optional(),
+    tanggalMulai: z.string().optional(),
+    periodeTipe: z.enum(["1", "2", "3", "4", "5", "6", "12", "custom"]).default("1"),
+    customUnit: z.coerce.number().int().min(1).max(90).optional(),
     customBulan: z.coerce.number().int().min(1).max(36).optional(),
     statusPilihan: z.enum(["lunas", "setengah", "custom"]),
     customAmount: z.coerce.number().int().min(0).optional(),
@@ -51,14 +72,48 @@ export const pembayaranBatchSchema = z
     keterangan: z.string().max(300, "Keterangan maksimal 300 karakter").optional(),
   })
   .superRefine((data, ctx) => {
-    if (data.periodeTipe === "custom" && (!data.customBulan || data.customBulan < 1)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ["customBulan"],
-        message: "Masukkan jumlah bulan (minimal 1 bulan)",
-      });
+    if (data.tipePeriode === "bulanan") {
+      if (!data.bulanMulai || !data.tahunMulai) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["bulanMulai"],
+          message: "Bulan dan tahun mulai wajib dipilih",
+        });
+      }
+      if (data.periodeTipe === "custom") {
+        const val = data.customUnit ?? data.customBulan;
+        if (!val || val < 1 || val > 36) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["customUnit"],
+            message: "Masukkan jumlah bulan (1–36)",
+          });
+        }
+      }
+    } else {
+      if (!data.tanggalMulai) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["tanggalMulai"],
+          message: "Tanggal mulai sewa wajib diisi",
+        });
+      }
+      if (data.periodeTipe === "custom" && (!data.customUnit || data.customUnit < 1)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["customUnit"],
+          message:
+            data.tipePeriode === "mingguan"
+              ? "Masukkan jumlah minggu (minimal 1)"
+              : "Masukkan jumlah hari (minimal 1)",
+        });
+      }
     }
-    if (data.statusPilihan === "custom" && (data.customAmount === undefined || data.customAmount < 1000)) {
+
+    if (
+      data.statusPilihan === "custom" &&
+      (data.customAmount === undefined || data.customAmount < 1000)
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["customAmount"],

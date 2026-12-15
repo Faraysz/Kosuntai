@@ -92,6 +92,7 @@ export async function POST(req: Request) {
         nama: parsed.data.nama.trim(),
         noKamar,
         noHp: parsed.data.noHp.trim(),
+        tipeSewa: parsed.data.tipeSewa,
         tarifBulanan: parsed.data.tarifBulanan,
         tanggalMasuk: new Date(parsed.data.tanggalMasuk),
         status: parsed.data.status,

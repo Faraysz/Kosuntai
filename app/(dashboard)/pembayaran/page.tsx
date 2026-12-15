@@ -34,6 +34,7 @@ async function PembayaranPageContent({
           id: true,
           nama: true,
           noKamar: true,
+          tipeSewa: true,
           tarifBulanan: true,
         },
       },
@@ -44,8 +45,14 @@ async function PembayaranPageContent({
   const serialized: PembayaranListItem[] = list.map((item) => ({
     id: item.id,
     penghuniId: item.penghuniId,
+    tipePeriode: item.tipePeriode,
     bulan: item.bulan,
     tahun: item.tahun,
+    jumlahUnit: item.jumlahUnit,
+    periodeMulai: item.periodeMulai ? item.periodeMulai.toISOString() : null,
+    periodeSelesai: item.periodeSelesai
+      ? item.periodeSelesai.toISOString()
+      : null,
     jumlahBayar: item.jumlahBayar,
     statusBayar: item.statusBayar,
     keterangan: item.keterangan,

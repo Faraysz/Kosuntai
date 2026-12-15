@@ -3,7 +3,11 @@ import prisma from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { pembayaranBatchSchema } from "@/lib/validations";
 import { generatePembayaranSchedule } from "@/lib/payment-calculator";
-import { formatBulanTahun } from "@/lib/utils";
+import {
+  TIPE_SEWA_META,
+  formatPembayaranPeriode,
+  parseLocalDate,
+} from "@/lib/utils";
 
 export async function GET(req: Request) {
   try {
@@ -16,6 +20,7 @@ export async function GET(req: Request) {
     const bulanParam = searchParams.get("bulan");
     const tahunParam = searchParams.get("tahun");
     const statusBayar = searchParams.get("statusBayar");
+    const tipePeriode = searchParams.get("tipePeriode");
     const penghuniId = searchParams.get("penghuniId");
     const q = searchParams.get("q")?.trim();
 
@@ -39,6 +44,7 @@ export async function GET(req: Request) {
           ? { tahun: parseInt(tahunParam, 10) }
           : {}),
         ...(statusBayar && statusBayar !== "semua" ? { statusBayar } : {}),
+        ...(tipePeriode && tipePeriode !== "semua" ? { tipePeriode } : {}),
         ...(penghuniId ? { penghuniId } : {}),
       },
       include: {
@@ -48,6 +54,7 @@ export async function GET(req: Request) {
             nama: true,
             noKamar: true,
             noHp: true,
+            tipeSewa: true,
             tarifBulanan: true,
             status: true,
           },
@@ -98,47 +105,101 @@ export async function POST(req: Request) {
       );
     }
 
+    const now = new Date();
+    const tarifPerUnit =
+      data.tipePeriode === penghuni.tipeSewa
+        ? penghuni.tarifBulanan
+        : TIPE_SEWA_META[data.tipePeriode].defaultTarif;
+
     const schedule = generatePembayaranSchedule({
-      tarifBulanan: penghuni.tarifBulanan,
-      bulanMulai: data.bulanMulai,
-      tahunMulai: data.tahunMulai,
+      tipePeriode: data.tipePeriode,
+      tarifPerUnit,
+      bulanMulai: data.bulanMulai ?? now.getMonth() + 1,
+      tahunMulai: data.tahunMulai ?? now.getFullYear(),
+      tanggalMulai: data.tanggalMulai,
       periodeTipe: data.periodeTipe,
+      customUnit: data.customUnit,
       customBulan: data.customBulan,
       statusPilihan: data.statusPilihan,
       customAmount: data.customAmount,
       tanggalMasuk: penghuni.tanggalMasuk,
-      tanggalBayar: new Date(data.tanggalBayar),
+      tanggalBayar: parseLocalDate(data.tanggalBayar),
       keterangan: data.keterangan,
     });
 
-    // Cek duplikasi untuk setiap kombinasi (penghuniId, bulan, tahun)
-    const existingRecords = await prisma.pembayaran.findMany({
+    // 1. Cek duplikasi berdasarkan periodeKey
+    const existingByKey = await prisma.pembayaran.findMany({
       where: {
         penghuniId: penghuni.id,
-        OR: schedule.map((item) => ({
-          bulan: item.bulan,
-          tahun: item.tahun,
-        })),
+        periodeKey: { in: schedule.map((item) => item.periodeKey) },
       },
       select: {
+        tipePeriode: true,
         bulan: true,
         tahun: true,
-        statusBayar: true,
+        jumlahUnit: true,
+        periodeMulai: true,
+        periodeSelesai: true,
       },
     });
 
-    if (existingRecords.length > 0) {
-      const conflictLabels = existingRecords
-        .map((r) => formatBulanTahun(r.bulan, r.tahun))
+    if (existingByKey.length > 0) {
+      const conflictLabels = existingByKey
+        .map((r) => formatPembayaranPeriode(r))
         .join(", ");
 
       return NextResponse.json(
         {
-          error: `Pembayaran sudah ada untuk bulan: ${conflictLabels}. Gunakan aksi Lunasi / Edit pada daftar pembayaran untuk menghindari tagihan ganda.`,
-          conflicts: existingRecords,
+          error: `Pembayaran sudah tercatat untuk periode: ${conflictLabels}. Gunakan aksi Lunasi / Edit pada daftar pembayaran untuk menghindari tagihan ganda.`,
+          conflicts: existingByKey,
         },
         { status: 409 }
       );
+    }
+
+    // 2. Untuk harian / mingguan, cek juga bentrok rentang tanggal [periodeMulai, periodeSelesai)
+    if (data.tipePeriode !== "bulanan") {
+      const existingDated = await prisma.pembayaran.findMany({
+        where: {
+          penghuniId: penghuni.id,
+          periodeMulai: { not: null },
+          periodeSelesai: { not: null },
+        },
+        select: {
+          tipePeriode: true,
+          bulan: true,
+          tahun: true,
+          jumlahUnit: true,
+          periodeMulai: true,
+          periodeSelesai: true,
+        },
+      });
+
+      const overlapping = existingDated.filter((existing) =>
+        schedule.some(
+          (item) =>
+            item.periodeMulai &&
+            item.periodeSelesai &&
+            existing.periodeMulai &&
+            existing.periodeSelesai &&
+            existing.periodeMulai < item.periodeSelesai &&
+            existing.periodeSelesai > item.periodeMulai
+        )
+      );
+
+      if (overlapping.length > 0) {
+        const conflictLabels = overlapping
+          .map((r) => formatPembayaranPeriode(r))
+          .join(", ");
+
+        return NextResponse.json(
+          {
+            error: `Tanggal sewa bentrok dengan pembayaran yang sudah ada: ${conflictLabels}.`,
+            conflicts: overlapping,
+          },
+          { status: 409 }
+        );
+      }
     }
 
     const created = await prisma.$transaction(
@@ -146,8 +207,13 @@ export async function POST(req: Request) {
         prisma.pembayaran.create({
           data: {
             penghuniId: penghuni.id,
+            tipePeriode: item.tipePeriode,
+            periodeKey: item.periodeKey,
             bulan: item.bulan,
             tahun: item.tahun,
+            jumlahUnit: item.jumlahUnit,
+            periodeMulai: item.periodeMulai,
+            periodeSelesai: item.periodeSelesai,
             jumlahBayar: item.jumlahBayar,
             statusBayar: item.statusBayar,
             tanggalBayar: item.tanggalBayar,

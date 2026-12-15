@@ -14,7 +14,12 @@ import {
   Receipt,
 } from "lucide-react";
 import { toast } from "sonner";
-import { formatDate, formatRupiah, getInitials } from "@/lib/utils";
+import {
+  formatDate,
+  formatRupiah,
+  getInitials,
+  getTipeSewaMeta,
+} from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -49,6 +54,7 @@ import {
 } from "@/components/forms/penghuni-form";
 import {
   PaymentStatusBadge,
+  RentalTypeBadge,
   ResidentStatusBadge,
 } from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
@@ -58,6 +64,7 @@ export interface PenghuniListItem {
   nama: string;
   noKamar: string;
   noHp: string;
+  tipeSewa: string;
   tarifBulanan: number;
   tanggalMasuk: string;
   status: string;
@@ -73,6 +80,7 @@ export function PenghuniManager({
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("aktif");
+  const [tipeFilter, setTipeFilter] = useState("semua");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingItem, setEditingItem] =
     useState<PenghuniFormInitialData | null>(null);
@@ -86,14 +94,16 @@ export function PenghuniManager({
     return initialData.filter((item) => {
       const matchStatus =
         statusFilter === "semua" || item.status === statusFilter;
+      const matchTipe =
+        tipeFilter === "semua" || item.tipeSewa === tipeFilter;
       const matchSearch =
         !q ||
         item.nama.toLowerCase().includes(q) ||
         item.noKamar.toLowerCase().includes(q) ||
         item.noHp.toLowerCase().includes(q);
-      return matchStatus && matchSearch;
+      return matchStatus && matchTipe && matchSearch;
     });
-  }, [initialData, search, statusFilter]);
+  }, [initialData, search, statusFilter, tipeFilter]);
 
   function openCreateDialog() {
     setEditingItem(null);
@@ -106,6 +116,7 @@ export function PenghuniManager({
       nama: item.nama,
       noKamar: item.noKamar,
       noHp: item.noHp,
+      tipeSewa: item.tipeSewa,
       tarifBulanan: item.tarifBulanan,
       tanggalMasuk: item.tanggalMasuk,
       status: item.status,
@@ -144,7 +155,7 @@ export function PenghuniManager({
             Manajemen Penghuni
           </h1>
           <p className="mt-0.5 text-xs text-slate-500">
-            Kelola daftar kamar, tarif bulanan, dan riwayat pembayaran tiap penghuni.
+            Kelola kamar bulanan, mingguan (Rp 150rb/mgg), dan harian (Rp 35rb/hari) beserta riwayat pembayarannya.
           </p>
         </div>
         <Button size="sm" onClick={openCreateDialog}>
@@ -165,9 +176,21 @@ export function PenghuniManager({
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={tipeFilter} onValueChange={setTipeFilter}>
+            <SelectTrigger className="w-[140px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="semua">Semua Tipe</SelectItem>
+              <SelectItem value="bulanan">Bulanan</SelectItem>
+              <SelectItem value="mingguan">Mingguan</SelectItem>
+              <SelectItem value="harian">Harian</SelectItem>
+            </SelectContent>
+          </Select>
+
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-[150px]">
+            <SelectTrigger className="w-[140px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -176,6 +199,7 @@ export function PenghuniManager({
               <SelectItem value="keluar">Keluar</SelectItem>
             </SelectContent>
           </Select>
+
           <span className="text-xs text-slate-500 tabular-nums">
             {filtered.length} penghuni
           </span>
@@ -196,8 +220,8 @@ export function PenghuniManager({
                 }
                 description={
                   initialData.length === 0
-                    ? "Tambahkan penghuni kos pertama Anda untuk mulai mencatat tagihan."
-                    : "Coba ubah kata kunci pencarian atau filter status."
+                    ? "Tambahkan penghuni kos pertama Anda (bulanan, mingguan, atau harian)."
+                    : "Coba ubah kata kunci pencarian atau filter."
                 }
                 action={
                   initialData.length === 0 ? (
@@ -212,6 +236,7 @@ export function PenghuniManager({
                       onClick={() => {
                         setSearch("");
                         setStatusFilter("semua");
+                        setTipeFilter("semua");
                       }}
                     >
                       Reset Filter
@@ -227,107 +252,117 @@ export function PenghuniManager({
                   <TableHead>Kamar</TableHead>
                   <TableHead>Penghuni</TableHead>
                   <TableHead className="hidden md:table-cell">No. HP</TableHead>
-                  <TableHead className="text-right">Tarif / Bulan</TableHead>
+                  <TableHead>Tipe Sewa</TableHead>
+                  <TableHead className="text-right">Tarif</TableHead>
                   <TableHead className="hidden lg:table-cell">
                     Tgl Masuk
                   </TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="hidden sm:table-cell">
-                    Bulan Ini
+                    Pembayaran
                   </TableHead>
                   <TableHead className="text-right">Aksi</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell>
-                      <span className="inline-flex min-w-[2.25rem] items-center justify-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-800">
-                        {item.noKamar}
-                      </span>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2.5">
-                        <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[11px] font-semibold text-indigo-700">
-                          {getInitials(item.nama)}
+                {filtered.map((item) => {
+                  const tipeMeta = getTipeSewaMeta(item.tipeSewa);
+                  return (
+                    <TableRow key={item.id}>
+                      <TableCell>
+                        <span className="inline-flex min-w-[2.25rem] items-center justify-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-800">
+                          {item.noKamar}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[11px] font-semibold text-indigo-700">
+                            {getInitials(item.nama)}
+                          </div>
+                          <div className="min-w-0">
+                            <Link
+                              href={`/penghuni/${item.id}`}
+                              className="block truncate font-medium text-slate-900 hover:text-indigo-600"
+                            >
+                              {item.nama}
+                            </Link>
+                            <span className="text-[11px] text-slate-400">
+                              {item.totalRiwayat} riwayat bayar
+                            </span>
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <Link
-                            href={`/penghuni/${item.id}`}
-                            className="block truncate font-medium text-slate-900 hover:text-indigo-600"
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell">
+                        <span className="inline-flex items-center gap-1 text-xs text-slate-600 tabular-nums">
+                          <Phone className="h-3 w-3 text-slate-400" />
+                          {item.noHp}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <RentalTypeBadge tipe={item.tipeSewa} />
+                      </TableCell>
+                      <TableCell className="text-right font-medium tabular-nums">
+                        {formatRupiah(item.tarifBulanan)}
+                        <span className="text-xs font-normal text-slate-400">
+                          /{tipeMeta.shortUnit}
+                        </span>
+                      </TableCell>
+                      <TableCell className="hidden text-xs text-slate-500 lg:table-cell tabular-nums">
+                        {formatDate(item.tanggalMasuk)}
+                      </TableCell>
+                      <TableCell>
+                        <ResidentStatusBadge status={item.status} />
+                      </TableCell>
+                      <TableCell className="hidden sm:table-cell">
+                        {item.status === "aktif" ? (
+                          <PaymentStatusBadge status={item.currentMonthStatus} />
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="inline-flex items-center justify-end gap-1">
+                          <Button
+                            asChild
+                            variant="ghost"
+                            size="icon"
+                            title="Catat Pembayaran"
                           >
-                            {item.nama}
-                          </Link>
-                          <span className="text-[11px] text-slate-400">
-                            {item.totalRiwayat} riwayat bayar
-                          </span>
+                            <Link href={`/pembayaran/baru?penghuniId=${item.id}`}>
+                              <Receipt className="h-4 w-4 text-indigo-600" />
+                            </Link>
+                          </Button>
+                          <Button
+                            asChild
+                            variant="ghost"
+                            size="icon"
+                            title="Detail & Riwayat"
+                          >
+                            <Link href={`/penghuni/${item.id}`}>
+                              <Eye className="h-4 w-4 text-slate-500" />
+                            </Link>
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            title="Edit Penghuni"
+                            onClick={() => openEditDialog(item)}
+                          >
+                            <Pencil className="h-4 w-4 text-slate-500" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            title="Hapus Penghuni"
+                            onClick={() => setDeleteTarget(item)}
+                          >
+                            <Trash2 className="h-4 w-4 text-rose-500" />
+                          </Button>
                         </div>
-                      </div>
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell">
-                      <span className="inline-flex items-center gap-1 text-xs text-slate-600 tabular-nums">
-                        <Phone className="h-3 w-3 text-slate-400" />
-                        {item.noHp}
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-right font-medium tabular-nums">
-                      {formatRupiah(item.tarifBulanan)}
-                    </TableCell>
-                    <TableCell className="hidden text-xs text-slate-500 lg:table-cell tabular-nums">
-                      {formatDate(item.tanggalMasuk)}
-                    </TableCell>
-                    <TableCell>
-                      <ResidentStatusBadge status={item.status} />
-                    </TableCell>
-                    <TableCell className="hidden sm:table-cell">
-                      {item.status === "aktif" ? (
-                        <PaymentStatusBadge status={item.currentMonthStatus} />
-                      ) : (
-                        <span className="text-xs text-slate-400">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="inline-flex items-center justify-end gap-1">
-                        <Button
-                          asChild
-                          variant="ghost"
-                          size="icon"
-                          title="Catat Pembayaran"
-                        >
-                          <Link href={`/pembayaran/baru?penghuniId=${item.id}`}>
-                            <Receipt className="h-4 w-4 text-indigo-600" />
-                          </Link>
-                        </Button>
-                        <Button
-                          asChild
-                          variant="ghost"
-                          size="icon"
-                          title="Detail & Riwayat"
-                        >
-                          <Link href={`/penghuni/${item.id}`}>
-                            <Eye className="h-4 w-4 text-slate-500" />
-                          </Link>
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          title="Edit Penghuni"
-                          onClick={() => openEditDialog(item)}
-                        >
-                          <Pencil className="h-4 w-4 text-slate-500" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          title="Hapus Penghuni"
-                          onClick={() => setDeleteTarget(item)}
-                        >
-                          <Trash2 className="h-4 w-4 text-rose-500" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}

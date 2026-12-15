@@ -46,8 +46,13 @@ async function PembayaranBaruContent({
     include: {
       pembayaran: {
         select: {
+          periodeKey: true,
+          tipePeriode: true,
           bulan: true,
           tahun: true,
+          jumlahUnit: true,
+          periodeMulai: true,
+          periodeSelesai: true,
           statusBayar: true,
         },
       },
@@ -59,9 +64,19 @@ async function PembayaranBaruContent({
     id: p.id,
     nama: p.nama,
     noKamar: p.noKamar,
+    tipeSewa: p.tipeSewa,
     tarifBulanan: p.tarifBulanan,
     tanggalMasuk: p.tanggalMasuk.toISOString(),
-    existingMonths: p.pembayaran,
+    existingPeriods: p.pembayaran.map((m) => ({
+      periodeKey: m.periodeKey,
+      tipePeriode: m.tipePeriode,
+      bulan: m.bulan,
+      tahun: m.tahun,
+      jumlahUnit: m.jumlahUnit,
+      periodeMulai: m.periodeMulai ? m.periodeMulai.toISOString() : null,
+      periodeSelesai: m.periodeSelesai ? m.periodeSelesai.toISOString() : null,
+      statusBayar: m.statusBayar,
+    })),
   }));
 
   return (
@@ -78,7 +93,7 @@ async function PembayaranBaruContent({
           Catat Pembayaran Baru
         </h1>
         <p className="text-xs text-slate-500">
-          Pilih periode sekaligus (1 bulan hingga 1 tahun) atau DP/setengah. Sistem akan mencegah duplikasi tagihan di bulan yang sama.
+          Pilih penghuni dan skema sewa (Bulanan, Mingguan, atau Harian). Sistem otomatis mencegah duplikasi dan bentrok tanggal.
         </p>
       </div>
 

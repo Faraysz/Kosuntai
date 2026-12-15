@@ -29,6 +29,7 @@ async function LaporanPageContent() {
           id: true,
           nama: true,
           noKamar: true,
+          tipeSewa: true,
           tarifBulanan: true,
         },
       },
@@ -38,8 +39,12 @@ async function LaporanPageContent() {
 
   const serialized: LaporanPaymentItem[] = payments.map((p) => ({
     id: p.id,
+    tipePeriode: p.tipePeriode,
     bulan: p.bulan,
     tahun: p.tahun,
+    jumlahUnit: p.jumlahUnit,
+    periodeMulai: p.periodeMulai ? p.periodeMulai.toISOString() : null,
+    periodeSelesai: p.periodeSelesai ? p.periodeSelesai.toISOString() : null,
     jumlahBayar: p.jumlahBayar,
     statusBayar: p.statusBayar,
     keterangan: p.keterangan,

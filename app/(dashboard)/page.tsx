@@ -12,12 +12,16 @@ import {
 import prisma from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import {
+  TIPE_SEWA_META,
   computeJatuhTempo,
   daysUntil,
   formatBulanTahun,
   formatDate,
+  formatPembayaranPeriode,
   formatRupiah,
   getInitials,
+  getTipeSewaMeta,
+  type TipeSewaType,
 } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,7 +40,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { PaymentStatusBadge } from "@/components/status-badge";
+import {
+  PaymentStatusBadge,
+  RentalTypeBadge,
+} from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
 import DashboardLoading from "./loading";
 
@@ -49,6 +56,7 @@ interface ReminderItem {
   penghuniId: string;
   nama: string;
   noKamar: string;
+  periodeLabel: string;
   bulan: number;
   tahun: number;
   jatuhTempo: Date;
@@ -56,6 +64,20 @@ interface ReminderItem {
   statusBayar: string;
   sisaTagihan: number;
   hasRecord: boolean;
+}
+
+function getRecordExpectedTotal(
+  tarifPenghuni: number,
+  tipeSewaPenghuni: string,
+  pay: { tipePeriode: string; jumlahUnit: number }
+) {
+  const tipe =
+    pay.tipePeriode === "mingguan" || pay.tipePeriode === "harian"
+      ? (pay.tipePeriode as TipeSewaType)
+      : "bulanan";
+  const rate =
+    tipe === tipeSewaPenghuni ? tarifPenghuni : TIPE_SEWA_META[tipe].defaultTarif;
+  return rate * (pay.jumlahUnit || 1);
 }
 
 async function DashboardOverviewContent() {
@@ -73,7 +95,7 @@ async function DashboardOverviewContent() {
     },
     include: {
       pembayaran: {
-        orderBy: [{ tahun: "desc" }, { bulan: "desc" }],
+        orderBy: [{ tahun: "desc" }, { bulan: "desc" }, { createdAt: "desc" }],
       },
     },
     orderBy: { noKamar: "asc" },
@@ -81,26 +103,47 @@ async function DashboardOverviewContent() {
 
   const reminders: ReminderItem[] = [];
   const residentRows = activePenghuni.map((p) => {
-    const currentPayment = p.pembayaran.find(
+    const isBulanan = p.tipeSewa === "bulanan";
+    const currentPaymentsThisMonth = p.pembayaran.filter(
       (pay) => pay.bulan === currentMonth && pay.tahun === currentYear
     );
 
-    const statusBulanIni = currentPayment?.statusBayar ?? "belum_bayar";
-    const terbayarBulanIni = currentPayment?.jumlahBayar ?? 0;
-    const jatuhTempoBulanIni =
-      currentPayment?.jatuhTempo ??
-      computeJatuhTempo(currentMonth, currentYear, p.tanggalMasuk);
+    const primaryPayment = isBulanan
+      ? currentPaymentsThisMonth.find((pay) => pay.tipePeriode === "bulanan")
+      : currentPaymentsThisMonth[0] ?? p.pembayaran[0];
+
+    const statusBulanIni = primaryPayment?.statusBayar ?? "belum_bayar";
+    const terbayarBulanIni = isBulanan
+      ? currentPaymentsThisMonth.reduce((sum, pay) => sum + pay.jumlahBayar, 0)
+      : currentPaymentsThisMonth.length > 0
+      ? currentPaymentsThisMonth.reduce((sum, pay) => sum + pay.jumlahBayar, 0)
+      : primaryPayment?.jumlahBayar ?? 0;
+
+    const jatuhTempoBulanIni = isBulanan
+      ? primaryPayment?.jatuhTempo ??
+        computeJatuhTempo(currentMonth, currentYear, p.tanggalMasuk)
+      : primaryPayment?.periodeSelesai ??
+        primaryPayment?.jatuhTempo ??
+        p.tanggalMasuk;
+
+    const expectedThisPeriod = isBulanan
+      ? p.tarifBulanan
+      : primaryPayment
+      ? getRecordExpectedTotal(p.tarifBulanan, p.tipeSewa, primaryPayment)
+      : p.tarifBulanan;
 
     return {
       id: p.id,
       nama: p.nama,
       noKamar: p.noKamar,
+      tipeSewa: p.tipeSewa,
       tarifBulanan: p.tarifBulanan,
       tanggalMasuk: p.tanggalMasuk,
       pembayaran: p.pembayaran,
-      currentPayment,
+      currentPayment: primaryPayment,
       statusBulanIni,
       terbayarBulanIni,
+      expectedThisPeriod,
       jatuhTempoBulanIni,
     };
   });
@@ -114,13 +157,19 @@ async function DashboardOverviewContent() {
     if (row.statusBulanIni === "lunas") {
       totalLunasCount += 1;
     } else {
-      const sisa = Math.max(0, row.tarifBulanan - row.terbayarBulanIni);
+      const sisa = Math.max(0, row.expectedThisPeriod - row.terbayarBulanIni);
       totalTunggakanNominal += sisa;
       totalTunggakanCount += 1;
     }
-    totalPemasukanBulanIni += row.terbayarBulanIni;
 
-    if (row.statusBulanIni !== "lunas") {
+    // Pemasukan bulan berjalan dari semua record bulan berjalan
+    const paidThisMonth = row.pembayaran
+      .filter((pay) => pay.bulan === currentMonth && pay.tahun === currentYear)
+      .reduce((sum, pay) => sum + pay.jumlahBayar, 0);
+    totalPemasukanBulanIni += paidThisMonth;
+
+    // Cek reminder tagihan aktif bulan ini (untuk penghuni bulanan tanpa record atau belum lunas)
+    if (row.tipeSewa === "bulanan" && row.statusBulanIni !== "lunas") {
       const sisaHari = daysUntil(row.jatuhTempoBulanIni, now);
       if (sisaHari <= 7) {
         reminders.push({
@@ -128,6 +177,7 @@ async function DashboardOverviewContent() {
           penghuniId: row.id,
           nama: row.nama,
           noKamar: row.noKamar,
+          periodeLabel: formatBulanTahun(currentMonth, currentYear),
           bulan: currentMonth,
           tahun: currentYear,
           jatuhTempo: row.jatuhTempoBulanIni,
@@ -139,27 +189,38 @@ async function DashboardOverviewContent() {
       }
     }
 
+    // Cek reminder untuk record pembayaran belum lunas (harian/mingguan atau paket multi-periode)
     for (const pay of row.pembayaran) {
+      if (pay.statusBayar === "lunas") continue;
       if (
-        pay.statusBayar !== "lunas" &&
-        !(pay.bulan === currentMonth && pay.tahun === currentYear)
+        row.tipeSewa === "bulanan" &&
+        pay.tipePeriode === "bulanan" &&
+        pay.bulan === currentMonth &&
+        pay.tahun === currentYear
       ) {
-        const sisaHari = daysUntil(pay.jatuhTempo, now);
-        if (sisaHari <= 7) {
-          reminders.push({
-            id: pay.id,
-            penghuniId: row.id,
-            nama: row.nama,
-            noKamar: row.noKamar,
-            bulan: pay.bulan,
-            tahun: pay.tahun,
-            jatuhTempo: pay.jatuhTempo,
-            sisaHari,
-            statusBayar: pay.statusBayar,
-            sisaTagihan: Math.max(0, row.tarifBulanan - pay.jumlahBayar),
-            hasRecord: true,
-          });
-        }
+        continue;
+      }
+      const sisaHari = daysUntil(pay.jatuhTempo, now);
+      if (sisaHari <= 7) {
+        const expected = getRecordExpectedTotal(
+          row.tarifBulanan,
+          row.tipeSewa,
+          pay
+        );
+        reminders.push({
+          id: pay.id,
+          penghuniId: row.id,
+          nama: row.nama,
+          noKamar: row.noKamar,
+          periodeLabel: formatPembayaranPeriode(pay),
+          bulan: pay.bulan,
+          tahun: pay.tahun,
+          jatuhTempo: pay.jatuhTempo,
+          sisaHari,
+          statusBayar: pay.statusBayar,
+          sisaTagihan: Math.max(0, expected - pay.jumlahBayar),
+          hasRecord: true,
+        });
       }
     }
   }
@@ -186,7 +247,7 @@ async function DashboardOverviewContent() {
             ) : null}
           </div>
           <p className="mt-0.5 text-xs text-slate-500">
-            Pantau status pembayaran penghuni aktif dan pengingat jatuh tempo.
+            Pantau status pembayaran penghuni bulanan, mingguan, dan harian beserta pengingat jatuh tempo.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -239,7 +300,7 @@ async function DashboardOverviewContent() {
           <CardContent className="p-5">
             <div className="flex items-center justify-between">
               <p className="text-xs font-medium text-slate-500">
-                Tunggakan Bulan Ini
+                Tunggakan Aktif
               </p>
               {totalTunggakanCount > 0 ? (
                 <Badge variant="destructive" className="text-[11px]">
@@ -262,9 +323,8 @@ async function DashboardOverviewContent() {
         </Card>
       </div>
 
-      {/* Main Grid: Status Bulan Ini + Reminder 7 Hari */}
+      {/* Main Grid: Status + Reminder */}
       <div className="grid gap-6 lg:grid-cols-3">
-        {/* Daftar Status Pembayaran Penghuni Bulan Ini */}
         <Card className="lg:col-span-2">
           <CardHeader className="flex flex-row items-center justify-between border-b border-slate-100 pb-4">
             <div>
@@ -287,7 +347,7 @@ async function DashboardOverviewContent() {
                 <EmptyState
                   icon={Users}
                   title="Belum ada penghuni aktif"
-                  description="Tambahkan data penghuni kos terlebih dahulu untuk mulai memantau tagihan bulanan."
+                  description="Tambahkan data penghuni kos terlebih dahulu untuk mulai memantau tagihan."
                   action={
                     <Button asChild size="sm">
                       <Link href="/penghuni">Tambah Penghuni</Link>
@@ -309,59 +369,65 @@ async function DashboardOverviewContent() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {residentRows.map((row) => (
-                    <TableRow key={row.id}>
-                      <TableCell>
-                        <div className="flex items-center gap-2.5">
-                          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[11px] font-semibold text-slate-700">
-                            {getInitials(row.nama)}
-                          </div>
-                          <div className="min-w-0">
-                            <Link
-                              href={`/penghuni/${row.id}`}
-                              className="block truncate font-medium text-slate-900 hover:text-indigo-600"
-                            >
-                              {row.nama}
-                            </Link>
-                            <span className="text-xs text-slate-500">
-                              Kamar {row.noKamar} ·{" "}
-                              <span className="tabular-nums">
-                                {formatRupiah(row.tarifBulanan)}
+                  {residentRows.map((row) => {
+                    const meta = getTipeSewaMeta(row.tipeSewa);
+                    return (
+                      <TableRow key={row.id}>
+                        <TableCell>
+                          <div className="flex items-center gap-2.5">
+                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-[11px] font-semibold text-slate-700">
+                              {getInitials(row.nama)}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <Link
+                                  href={`/penghuni/${row.id}`}
+                                  className="truncate font-medium text-slate-900 hover:text-indigo-600"
+                                >
+                                  {row.nama}
+                                </Link>
+                                <RentalTypeBadge tipe={row.tipeSewa} />
+                              </div>
+                              <span className="text-xs text-slate-500">
+                                Kamar {row.noKamar} ·{" "}
+                                <span className="tabular-nums">
+                                  {formatRupiah(row.tarifBulanan)}/{meta.shortUnit}
+                                </span>
                               </span>
-                            </span>
+                            </div>
                           </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <PaymentStatusBadge status={row.statusBulanIni} />
-                      </TableCell>
-                      <TableCell className="text-right font-medium tabular-nums">
-                        {formatRupiah(row.terbayarBulanIni)}
-                      </TableCell>
-                      <TableCell className="hidden text-xs text-slate-500 sm:table-cell tabular-nums">
-                        {formatDate(row.jatuhTempoBulanIni)}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {row.statusBulanIni === "lunas" ? (
-                          <Button asChild variant="ghost" size="sm">
-                            <Link href={`/penghuni/${row.id}`}>Detail</Link>
-                          </Button>
-                        ) : (
-                          <Button asChild variant="outline" size="sm">
-                            <Link
-                              href={
-                                row.terbayarBulanIni > 0
-                                  ? `/pembayaran?penghuniId=${row.id}`
-                                  : `/pembayaran/baru?penghuniId=${row.id}&bulan=${currentMonth}&tahun=${currentYear}`
-                              }
-                            >
-                              {row.terbayarBulanIni > 0 ? "Lunasi" : "Catat"}
-                            </Link>
-                          </Button>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                        </TableCell>
+                        <TableCell>
+                          <PaymentStatusBadge status={row.statusBulanIni} />
+                        </TableCell>
+                        <TableCell className="text-right font-medium tabular-nums">
+                          {formatRupiah(row.terbayarBulanIni)}
+                        </TableCell>
+                        <TableCell className="hidden text-xs text-slate-500 sm:table-cell tabular-nums">
+                          {formatDate(row.jatuhTempoBulanIni)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {row.statusBulanIni === "lunas" ? (
+                            <Button asChild variant="ghost" size="sm">
+                              <Link href={`/penghuni/${row.id}`}>Detail</Link>
+                            </Button>
+                          ) : (
+                            <Button asChild variant="outline" size="sm">
+                              <Link
+                                href={
+                                  row.terbayarBulanIni > 0
+                                    ? `/pembayaran?penghuniId=${row.id}`
+                                    : `/pembayaran/baru?penghuniId=${row.id}&bulan=${currentMonth}&tahun=${currentYear}`
+                                }
+                              >
+                                {row.terbayarBulanIni > 0 ? "Lunasi" : "Catat"}
+                              </Link>
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             )}
@@ -415,8 +481,7 @@ async function DashboardOverviewContent() {
                             {item.nama}
                           </Link>
                           <p className="text-xs text-slate-500">
-                            Kamar {item.noKamar} ·{" "}
-                            {formatBulanTahun(item.bulan, item.tahun)}
+                            Kamar {item.noKamar} · {item.periodeLabel}
                           </p>
                         </div>
                         {isOverdue ? (

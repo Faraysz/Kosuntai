@@ -13,9 +13,10 @@ import {
 import prisma from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import {
-  formatBulanTahun,
   formatDate,
+  formatPembayaranPeriode,
   formatRupiah,
+  getTipeSewaMeta,
 } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +37,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   PaymentStatusBadge,
+  RentalTypeBadge,
   ResidentStatusBadge,
 } from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
@@ -93,6 +95,7 @@ async function PenghuniDetailContent({
             <h1 className="text-xl font-semibold tracking-tight text-slate-900">
               {penghuni.nama}
             </h1>
+            <RentalTypeBadge tipe={penghuni.tipeSewa} />
             <ResidentStatusBadge status={penghuni.status} />
           </div>
         </div>
@@ -117,7 +120,8 @@ async function PenghuniDetailContent({
               </span>
             </div>
             <p className="mt-1 text-xs text-slate-500 tabular-nums">
-              Tarif {formatRupiah(penghuni.tarifBulanan)}/bln
+              Tarif {formatRupiah(penghuni.tarifBulanan)}/
+              {getTipeSewaMeta(penghuni.tipeSewa).shortUnit}
             </p>
           </CardContent>
         </Card>
@@ -214,7 +218,10 @@ async function PenghuniDetailContent({
                 {penghuni.pembayaran.map((pay) => (
                   <TableRow key={pay.id}>
                     <TableCell className="font-medium text-slate-900">
-                      {formatBulanTahun(pay.bulan, pay.tahun)}
+                      <div className="flex items-center gap-2">
+                        <span>{formatPembayaranPeriode(pay)}</span>
+                        <RentalTypeBadge tipe={pay.tipePeriode} />
+                      </div>
                     </TableCell>
                     <TableCell>
                       <PaymentStatusBadge status={pay.statusBayar} />

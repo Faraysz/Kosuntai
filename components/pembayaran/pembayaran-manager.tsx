@@ -15,10 +15,12 @@ import {
 import { toast } from "sonner";
 import {
   NAMA_BULAN,
-  formatBulanTahun,
+  TIPE_SEWA_META,
   formatDate,
   formatDateInput,
+  formatPembayaranPeriode,
   formatRupiah,
+  type TipeSewaType,
 } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -58,14 +60,21 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { PaymentStatusBadge } from "@/components/status-badge";
+import {
+  PaymentStatusBadge,
+  RentalTypeBadge,
+} from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
 
 export interface PembayaranListItem {
   id: string;
   penghuniId: string;
+  tipePeriode: string;
   bulan: number;
   tahun: number;
+  jumlahUnit: number;
+  periodeMulai: string | null;
+  periodeSelesai: string | null;
   jumlahBayar: number;
   statusBayar: string;
   keterangan: string | null;
@@ -75,8 +84,21 @@ export interface PembayaranListItem {
     id: string;
     nama: string;
     noKamar: string;
+    tipeSewa: string;
     tarifBulanan: number;
   };
+}
+
+function getExpectedTotal(item: PembayaranListItem): number {
+  const tipe =
+    item.tipePeriode === "mingguan" || item.tipePeriode === "harian"
+      ? (item.tipePeriode as TipeSewaType)
+      : "bulanan";
+  const unitRate =
+    item.penghuni.tipeSewa === tipe
+      ? item.penghuni.tarifBulanan
+      : TIPE_SEWA_META[tipe].defaultTarif;
+  return unitRate * (item.jumlahUnit || 1);
 }
 
 export function PembayaranManager({
@@ -88,6 +110,7 @@ export function PembayaranManager({
 }) {
   const router = useRouter();
   const [search, setSearch] = useState("");
+  const [tipeFilter, setTipeFilter] = useState("semua");
   const [bulanFilter, setBulanFilter] = useState("semua");
   const [tahunFilter, setTahunFilter] = useState("semua");
   const [statusFilter, setStatusFilter] = useState("semua");
@@ -95,7 +118,6 @@ export function PembayaranManager({
     initialPenghuniFilter || "semua"
   );
 
-  // Edit / Lunasi dialog state
   const [editTarget, setEditTarget] = useState<PembayaranListItem | null>(null);
   const [editJumlah, setEditJumlah] = useState(0);
   const [editStatus, setEditStatus] = useState("lunas");
@@ -103,7 +125,6 @@ export function PembayaranManager({
   const [editKeterangan, setEditKeterangan] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
-  // Delete state
   const [deleteTarget, setDeleteTarget] = useState<PembayaranListItem | null>(
     null
   );
@@ -130,6 +151,9 @@ export function PembayaranManager({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return initialData.filter((item) => {
+      if (tipeFilter !== "semua" && item.tipePeriode !== tipeFilter) {
+        return false;
+      }
       if (bulanFilter !== "semua" && item.bulan !== Number(bulanFilter)) {
         return false;
       }
@@ -155,6 +179,7 @@ export function PembayaranManager({
   }, [
     initialData,
     search,
+    tipeFilter,
     bulanFilter,
     tahunFilter,
     statusFilter,
@@ -169,7 +194,7 @@ export function PembayaranManager({
   function openEditModal(item: PembayaranListItem, presetLunas = false) {
     setEditTarget(item);
     if (presetLunas) {
-      setEditJumlah(item.penghuni.tarifBulanan);
+      setEditJumlah(getExpectedTotal(item));
       setEditStatus("lunas");
     } else {
       setEditJumlah(item.jumlahBayar);
@@ -247,7 +272,7 @@ export function PembayaranManager({
             Riwayat & Tagihan Pembayaran
           </h1>
           <p className="mt-0.5 text-xs text-slate-500">
-            Pantau seluruh pembayaran bulanan, pelunasan DP/setengah, dan jadwal jatuh tempo.
+            Pantau pembayaran bulanan, mingguan, dan harian beserta pelunasan DP/setengah.
           </p>
         </div>
         <Button asChild size="sm">
@@ -269,6 +294,18 @@ export function PembayaranManager({
             className="pl-9"
           />
         </div>
+
+        <Select value={tipeFilter} onValueChange={setTipeFilter}>
+          <SelectTrigger className="w-[130px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="semua">Semua Tipe</SelectItem>
+            <SelectItem value="bulanan">Bulanan</SelectItem>
+            <SelectItem value="mingguan">Mingguan</SelectItem>
+            <SelectItem value="harian">Harian</SelectItem>
+          </SelectContent>
+        </Select>
 
         <Select value={penghuniFilter} onValueChange={setPenghuniFilter}>
           <SelectTrigger className="w-[170px]">
@@ -357,8 +394,8 @@ export function PembayaranManager({
                 }
                 description={
                   initialData.length === 0
-                    ? "Catat pembayaran kos pertama (1 bulan, setengah, atau multi-bulan) untuk mulai melacak pemasukan."
-                    : "Ubah filter bulan, tahun, atau status untuk melihat transaksi lainnya."
+                    ? "Catat pembayaran kos pertama (harian, mingguan, bulanan, atau DP) untuk mulai melacak pemasukan."
+                    : "Ubah filter tipe, bulan, tahun, atau status untuk melihat transaksi lainnya."
                 }
                 action={
                   initialData.length === 0 ? (
@@ -374,6 +411,7 @@ export function PembayaranManager({
                       size="sm"
                       onClick={() => {
                         setSearch("");
+                        setTipeFilter("semua");
                         setBulanFilter("semua");
                         setTahunFilter("semua");
                         setStatusFilter("semua");
@@ -420,8 +458,13 @@ export function PembayaranManager({
                         Kamar {item.penghuni.noKamar}
                       </p>
                     </TableCell>
-                    <TableCell className="font-medium text-slate-800">
-                      {formatBulanTahun(item.bulan, item.tahun)}
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-medium text-slate-800">
+                          {formatPembayaranPeriode(item)}
+                        </span>
+                        <RentalTypeBadge tipe={item.tipePeriode} />
+                      </div>
                     </TableCell>
                     <TableCell>
                       <PaymentStatusBadge status={item.statusBayar} />
@@ -488,7 +531,7 @@ export function PembayaranManager({
             <DialogTitle>Perbarui Pembayaran</DialogTitle>
             <DialogDescription>
               {editTarget
-                ? `${editTarget.penghuni.nama} (Kamar ${editTarget.penghuni.noKamar}) — ${formatBulanTahun(editTarget.bulan, editTarget.tahun)}`
+                ? `${editTarget.penghuni.nama} (Kamar ${editTarget.penghuni.noKamar}) — ${formatPembayaranPeriode(editTarget)}`
                 : ""}
             </DialogDescription>
           </DialogHeader>
@@ -502,7 +545,7 @@ export function PembayaranManager({
                   onValueChange={(val) => {
                     setEditStatus(val);
                     if (val === "lunas" && editTarget) {
-                      setEditJumlah(editTarget.penghuni.tarifBulanan);
+                      setEditJumlah(getExpectedTotal(editTarget));
                     } else if (val === "belum_bayar") {
                       setEditJumlah(0);
                     }
@@ -595,10 +638,7 @@ export function PembayaranManager({
               Anda akan menghapus catatan pembayaran{" "}
               <span className="font-medium text-slate-800">
                 {deleteTarget?.penghuni.nama} (
-                {deleteTarget
-                  ? formatBulanTahun(deleteTarget.bulan, deleteTarget.tahun)
-                  : ""}
-                )
+                {deleteTarget ? formatPembayaranPeriode(deleteTarget) : ""})
               </span>
               . Tindakan ini tidak dapat dibatalkan.
             </AlertDialogDescription>

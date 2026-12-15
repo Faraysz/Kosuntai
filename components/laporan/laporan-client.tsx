@@ -15,10 +15,14 @@ import { toast } from "sonner";
 import {
   NAMA_BULAN,
   NAMA_BULAN_SINGKAT,
+  TIPE_SEWA_META,
   formatBulanTahun,
   formatDate,
+  formatPembayaranPeriode,
   formatRupiah,
   getStatusBayarMeta,
+  getTipeSewaMeta,
+  type TipeSewaType,
 } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,13 +47,20 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { PaymentStatusBadge } from "@/components/status-badge";
+import {
+  PaymentStatusBadge,
+  RentalTypeBadge,
+} from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
 
 export interface LaporanPaymentItem {
   id: string;
+  tipePeriode: string;
   bulan: number;
   tahun: number;
+  jumlahUnit: number;
+  periodeMulai: string | null;
+  periodeSelesai: string | null;
   jumlahBayar: number;
   statusBayar: string;
   keterangan: string | null;
@@ -59,6 +70,7 @@ export interface LaporanPaymentItem {
     id: string;
     nama: string;
     noKamar: string;
+    tipeSewa: string;
     tarifBulanan: number;
   };
 }
@@ -69,6 +81,18 @@ function escapeCsvCell(value: string | number | null | undefined): string {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;
+}
+
+function getExpectedTotal(item: LaporanPaymentItem): number {
+  const tipe =
+    item.tipePeriode === "mingguan" || item.tipePeriode === "harian"
+      ? (item.tipePeriode as TipeSewaType)
+      : "bulanan";
+  const rate =
+    item.penghuni.tipeSewa === tipe
+      ? item.penghuni.tarifBulanan
+      : TIPE_SEWA_META[tipe].defaultTarif;
+  return rate * (item.jumlahUnit || 1);
 }
 
 export function LaporanClient({
@@ -108,7 +132,7 @@ export function LaporanClient({
       if (item.statusBayar === "lunas") {
         totalLunasCount += 1;
       } else {
-        totalPiutang += Math.max(0, item.penghuni.tarifBulanan - item.jumlahBayar);
+        totalPiutang += Math.max(0, getExpectedTotal(item) - item.jumlahBayar);
       }
     }
 
@@ -143,9 +167,9 @@ export function LaporanClient({
     const headers = [
       "Kamar",
       "Nama Penghuni",
-      "Bulan",
-      "Tahun",
-      "Tarif Bulanan",
+      "Tipe Sewa",
+      "Periode",
+      "Tagihan Periode",
       "Jumlah Bayar",
       "Status Bayar",
       "Tanggal Bayar",
@@ -156,9 +180,9 @@ export function LaporanClient({
     const rows = filteredPayments.map((p) => [
       escapeCsvCell(p.penghuni.noKamar),
       escapeCsvCell(p.penghuni.nama),
-      escapeCsvCell(NAMA_BULAN[p.bulan - 1] ?? p.bulan),
-      escapeCsvCell(p.tahun),
-      escapeCsvCell(p.penghuni.tarifBulanan),
+      escapeCsvCell(getTipeSewaMeta(p.tipePeriode).label),
+      escapeCsvCell(formatPembayaranPeriode(p)),
+      escapeCsvCell(getExpectedTotal(p)),
       escapeCsvCell(p.jumlahBayar),
       escapeCsvCell(getStatusBayarMeta(p.statusBayar).label),
       escapeCsvCell(p.tanggalBayar ? formatDate(p.tanggalBayar) : "-"),
@@ -197,7 +221,7 @@ export function LaporanClient({
             Laporan Keuangan
           </h1>
           <p className="mt-0.5 text-xs text-slate-500">
-            Rekap pemasukan kos per bulan/tahun beserta ekspor CSV.
+            Rekap pemasukan sewa bulanan, mingguan, dan harian beserta ekspor CSV.
           </p>
         </div>
 
@@ -259,9 +283,7 @@ export function LaporanClient({
 
         <Card>
           <CardContent className="p-5">
-            <p className="text-xs font-medium text-slate-500">
-              Tagihan Lunas
-            </p>
+            <p className="text-xs font-medium text-slate-500">Tagihan Lunas</p>
             <p className="mt-2 text-2xl font-semibold tracking-tight text-emerald-700 tabular-nums">
               {summary.totalLunasCount}
               <span className="text-sm font-normal text-slate-400">
@@ -398,7 +420,10 @@ export function LaporanClient({
                       {item.penghuni.nama}
                     </TableCell>
                     <TableCell>
-                      {formatBulanTahun(item.bulan, item.tahun)}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span>{formatPembayaranPeriode(item)}</span>
+                        <RentalTypeBadge tipe={item.tipePeriode} />
+                      </div>
                     </TableCell>
                     <TableCell>
                       <PaymentStatusBadge status={item.statusBayar} />

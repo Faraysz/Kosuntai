@@ -7,7 +7,12 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { penghuniSchema } from "@/lib/validations";
-import { formatDateInput } from "@/lib/utils";
+import {
+  TIPE_SEWA_META,
+  formatDateInput,
+  getTipeSewaMeta,
+  type TipeSewaType,
+} from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,6 +37,7 @@ export interface PenghuniFormInitialData {
   nama: string;
   noKamar: string;
   noHp: string;
+  tipeSewa: string;
   tarifBulanan: number;
   tanggalMasuk: string | Date;
   status: string;
@@ -68,7 +74,8 @@ export function PenghuniFormDialog({
       nama: "",
       noKamar: "",
       noHp: "",
-      tarifBulanan: 1000000,
+      tipeSewa: "bulanan",
+      tarifBulanan: TIPE_SEWA_META.bulanan.defaultTarif,
       tanggalMasuk: formatDateInput(new Date()),
       status: "aktif",
     },
@@ -77,10 +84,15 @@ export function PenghuniFormDialog({
   useEffect(() => {
     if (open) {
       if (initialData) {
+        const tipe =
+          initialData.tipeSewa === "mingguan" || initialData.tipeSewa === "harian"
+            ? initialData.tipeSewa
+            : "bulanan";
         reset({
           nama: initialData.nama,
           noKamar: initialData.noKamar,
           noHp: initialData.noHp,
+          tipeSewa: tipe,
           tarifBulanan: initialData.tarifBulanan,
           tanggalMasuk: formatDateInput(initialData.tanggalMasuk),
           status: initialData.status === "keluar" ? "keluar" : "aktif",
@@ -90,7 +102,8 @@ export function PenghuniFormDialog({
           nama: "",
           noKamar: "",
           noHp: "",
-          tarifBulanan: 1000000,
+          tipeSewa: "bulanan",
+          tarifBulanan: TIPE_SEWA_META.bulanan.defaultTarif,
           tanggalMasuk: formatDateInput(new Date()),
           status: "aktif",
         });
@@ -99,6 +112,17 @@ export function PenghuniFormDialog({
   }, [open, initialData, reset]);
 
   const currentStatus = useWatch({ control, name: "status" });
+  const currentTipeSewa = useWatch({ control, name: "tipeSewa" }) || "bulanan";
+  const tipeMeta = getTipeSewaMeta(currentTipeSewa);
+
+  function handleChangeTipeSewa(val: TipeSewaType) {
+    setValue("tipeSewa", val, { shouldValidate: true });
+    if (!isEditing) {
+      setValue("tarifBulanan", TIPE_SEWA_META[val].defaultTarif, {
+        shouldValidate: true,
+      });
+    }
+  }
 
   async function onSubmit(values: PenghuniFormValues) {
     setIsSubmitting(true);
@@ -143,8 +167,8 @@ export function PenghuniFormDialog({
           </DialogTitle>
           <DialogDescription>
             {isEditing
-              ? "Perbarui informasi kamar, kontak, atau tarif bulanan penghuni."
-              : "Isi data penghuni dan tarif kamar untuk memantau tagihan bulanan."}
+              ? "Perbarui informasi kamar, kontak, tipe sewa, atau tarif penghuni."
+              : "Isi data penghuni dan pilih tipe sewa (Bulanan, Mingguan, atau Harian)."}
           </DialogDescription>
         </DialogHeader>
 
@@ -179,25 +203,32 @@ export function PenghuniFormDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="noHp">No. HP / WhatsApp</Label>
-              <Input
-                id="noHp"
-                placeholder="081234567890"
+              <Label>Tipe Sewa</Label>
+              <Select
+                value={currentTipeSewa}
+                onValueChange={(val) => handleChangeTipeSewa(val as TipeSewaType)}
                 disabled={isSubmitting}
-                {...register("noHp")}
-              />
-              {errors.noHp ? (
-                <p className="text-xs text-rose-600">{errors.noHp.message}</p>
-              ) : null}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="bulanan">Bulanan</SelectItem>
+                  <SelectItem value="mingguan">Mingguan (Rp 150rb/mgg)</SelectItem>
+                  <SelectItem value="harian">Harian (Rp 35rb/hari)</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="tarifBulanan">Tarif Bulanan (Rp)</Label>
+              <Label htmlFor="tarifBulanan">
+                Tarif / {tipeMeta.label === "Bulanan" ? "Bulan" : tipeMeta.label === "Mingguan" ? "Minggu" : "Hari"} (Rp)
+              </Label>
               <Input
                 id="tarifBulanan"
                 type="number"
-                step={50000}
-                placeholder="1500000"
+                step={currentTipeSewa === "harian" ? 5000 : 10000}
+                placeholder={String(tipeMeta.defaultTarif)}
                 disabled={isSubmitting}
                 {...register("tarifBulanan")}
               />
@@ -207,6 +238,19 @@ export function PenghuniFormDialog({
                 </p>
               ) : null}
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="noHp">No. HP / WhatsApp</Label>
+            <Input
+              id="noHp"
+              placeholder="081234567890"
+              disabled={isSubmitting}
+              {...register("noHp")}
+            />
+            {errors.noHp ? (
+              <p className="text-xs text-rose-600">{errors.noHp.message}</p>
+            ) : null}
           </div>
 
           <div className="grid grid-cols-2 gap-3">
