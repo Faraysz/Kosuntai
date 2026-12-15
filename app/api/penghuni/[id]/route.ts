@@ -75,21 +75,21 @@ export async function PATCH(
     }
 
     const noKamar = parsed.data.noKamar.trim();
-    if (noKamar !== existing.noKamar) {
-      const duplicate = await prisma.penghuni.findUnique({
+    if (parsed.data.status === "aktif") {
+      const duplicate = await prisma.penghuni.findFirst({
         where: {
-          userId_noKamar: {
-            userId: user.id,
-            noKamar,
-          },
+          userId: user.id,
+          noKamar,
+          status: "aktif",
+          id: { not: id },
         },
         select: { id: true, nama: true },
       });
 
-      if (duplicate && duplicate.id !== id) {
+      if (duplicate) {
         return NextResponse.json(
           {
-            error: `Kamar ${noKamar} sudah terdaftar atas nama ${duplicate.nama}.`,
+            error: `Kamar ${noKamar} sedang ditempati oleh ${duplicate.nama} (status Aktif).`,
           },
           { status: 409 }
         );

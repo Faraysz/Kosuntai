@@ -12,6 +12,8 @@ import {
   Users,
   Phone,
   Receipt,
+  RotateCcw,
+  LogOut,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -88,6 +90,7 @@ export function PenghuniManager({
     null
   );
   const [isDeleting, setIsDeleting] = useState(false);
+  const [statusUpdatingId, setStatusUpdatingId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -122,6 +125,44 @@ export function PenghuniManager({
       status: item.status,
     });
     setDialogOpen(true);
+  }
+
+  async function handleQuickStatus(
+    item: PenghuniListItem,
+    nextStatus: "aktif" | "keluar"
+  ) {
+    setStatusUpdatingId(item.id);
+    try {
+      const res = await fetch(`/api/penghuni/${item.id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+
+      const payload = await res.json();
+      if (!res.ok) {
+        toast.error(payload.error || "Gagal mengubah status penghuni.");
+        if (res.status === 409 && nextStatus === "aktif") {
+          openEditDialog(item);
+        }
+        return;
+      }
+
+      if (nextStatus === "aktif") {
+        toast.success(
+          `${item.nama} diaktifkan kembali — silakan catat sewa baru.`
+        );
+        router.push(`/pembayaran/baru?penghuniId=${item.id}`);
+        router.refresh();
+      } else {
+        toast.success(`${item.nama} ditandai keluar.`);
+        router.refresh();
+      }
+    } catch {
+      toast.error("Gagal menghubungi server.");
+    } finally {
+      setStatusUpdatingId(null);
+    }
   }
 
   async function handleConfirmDelete() {
@@ -251,10 +292,9 @@ export function PenghuniManager({
                 <TableRow>
                   <TableHead>Kamar</TableHead>
                   <TableHead>Penghuni</TableHead>
-                  <TableHead className="hidden md:table-cell">No. HP</TableHead>
-                  <TableHead>Tipe Sewa</TableHead>
+                  <TableHead>Tipe</TableHead>
                   <TableHead className="text-right">Tarif</TableHead>
-                  <TableHead className="hidden lg:table-cell">
+                  <TableHead className="hidden xl:table-cell">
                     Tgl Masuk
                   </TableHead>
                   <TableHead>Status</TableHead>
@@ -269,13 +309,13 @@ export function PenghuniManager({
                   const tipeMeta = getTipeSewaMeta(item.tipeSewa);
                   return (
                     <TableRow key={item.id}>
-                      <TableCell>
+                      <TableCell className="whitespace-nowrap">
                         <span className="inline-flex min-w-[2.25rem] items-center justify-center rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-semibold text-slate-800">
                           {item.noKamar}
                         </span>
                       </TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-[170px]">
                           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-[11px] font-semibold text-indigo-700">
                             {getInitials(item.nama)}
                           </div>
@@ -286,56 +326,81 @@ export function PenghuniManager({
                             >
                               {item.nama}
                             </Link>
-                            <span className="text-[11px] text-slate-400">
-                              {item.totalRiwayat} riwayat bayar
+                            <span className="inline-flex items-center gap-1 text-[11px] text-slate-400 tabular-nums">
+                              <Phone className="h-2.5 w-2.5 shrink-0" />
+                              {item.noHp} · {item.totalRiwayat} riwayat
                             </span>
                           </div>
                         </div>
                       </TableCell>
-                      <TableCell className="hidden md:table-cell">
-                        <span className="inline-flex items-center gap-1 text-xs text-slate-600 tabular-nums">
-                          <Phone className="h-3 w-3 text-slate-400" />
-                          {item.noHp}
-                        </span>
-                      </TableCell>
-                      <TableCell>
+                      <TableCell className="whitespace-nowrap">
                         <RentalTypeBadge tipe={item.tipeSewa} />
                       </TableCell>
-                      <TableCell className="text-right font-medium tabular-nums">
+                      <TableCell className="text-right font-medium tabular-nums whitespace-nowrap">
                         {formatRupiah(item.tarifBulanan)}
                         <span className="text-xs font-normal text-slate-400">
                           /{tipeMeta.shortUnit}
                         </span>
                       </TableCell>
-                      <TableCell className="hidden text-xs text-slate-500 lg:table-cell tabular-nums">
+                      <TableCell className="hidden text-xs text-slate-500 xl:table-cell tabular-nums whitespace-nowrap">
                         {formatDate(item.tanggalMasuk)}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="whitespace-nowrap">
                         <ResidentStatusBadge status={item.status} />
                       </TableCell>
-                      <TableCell className="hidden sm:table-cell">
+                      <TableCell className="hidden sm:table-cell whitespace-nowrap">
                         {item.status === "aktif" ? (
                           <PaymentStatusBadge status={item.currentMonthStatus} />
                         ) : (
                           <span className="text-xs text-slate-400">—</span>
                         )}
                       </TableCell>
-                      <TableCell className="text-right">
-                        <div className="inline-flex items-center justify-end gap-1">
+                      <TableCell className="text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-0.5">
+                          {item.status === "aktif" ? (
+                            <>
+                              <Button
+                                asChild
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                title="Catat Pembayaran"
+                              >
+                                <Link
+                                  href={`/pembayaran/baru?penghuniId=${item.id}`}
+                                >
+                                  <Receipt className="h-4 w-4 text-indigo-600" />
+                                </Link>
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8"
+                                title="Tandai Keluar"
+                                disabled={statusUpdatingId === item.id}
+                                onClick={() =>
+                                  handleQuickStatus(item, "keluar")
+                                }
+                              >
+                                <LogOut className="h-4 w-4 text-amber-600" />
+                              </Button>
+                            </>
+                          ) : (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={statusUpdatingId === item.id}
+                              onClick={() => handleQuickStatus(item, "aktif")}
+                            >
+                              <RotateCcw className="h-3.5 w-3.5 text-indigo-600" />
+                              Sewa Lagi
+                            </Button>
+                          )}
                           <Button
                             asChild
                             variant="ghost"
                             size="icon"
-                            title="Catat Pembayaran"
-                          >
-                            <Link href={`/pembayaran/baru?penghuniId=${item.id}`}>
-                              <Receipt className="h-4 w-4 text-indigo-600" />
-                            </Link>
-                          </Button>
-                          <Button
-                            asChild
-                            variant="ghost"
-                            size="icon"
+                            className="h-8 w-8"
                             title="Detail & Riwayat"
                           >
                             <Link href={`/penghuni/${item.id}`}>
@@ -345,6 +410,7 @@ export function PenghuniManager({
                           <Button
                             variant="ghost"
                             size="icon"
+                            className="h-8 w-8"
                             title="Edit Penghuni"
                             onClick={() => openEditDialog(item)}
                           >
@@ -353,6 +419,7 @@ export function PenghuniManager({
                           <Button
                             variant="ghost"
                             size="icon"
+                            className="h-8 w-8"
                             title="Hapus Penghuni"
                             onClick={() => setDeleteTarget(item)}
                           >

@@ -123,10 +123,22 @@ export const pembayaranBatchSchema = z
   });
 
 export const updatePembayaranSchema = z.object({
+  mode: z.enum(["set", "tambah"]).default("set"),
   jumlahBayar: z.coerce.number().int().min(0, "Nominal tidak boleh negatif"),
-  statusBayar: z.enum(["lunas", "setengah", "dp", "belum_bayar"]),
+  statusBayar: z.enum(["lunas", "setengah", "dp", "belum_bayar"]).optional(),
   keterangan: z.string().max(300).optional().nullable(),
   tanggalBayar: z.string().optional().nullable(),
+  jatuhTempo: z.string().optional().nullable(),
+  tipePeriode: z.enum(["bulanan", "mingguan", "harian"]).optional(),
+  bulan: z.coerce.number().int().min(1).max(12).optional(),
+  tahun: z.coerce.number().int().min(2020).max(2100).optional(),
+  periodeMulai: z.string().optional().nullable(),
+  periodeSelesai: z.string().optional().nullable(),
+  jumlahUnit: z.coerce.number().int().min(1).max(90).optional(),
+});
+
+export const penghuniStatusSchema = z.object({
+  status: z.enum(["aktif", "keluar"]),
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;

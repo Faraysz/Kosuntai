@@ -10,23 +10,16 @@ import {
   Trash2,
   Receipt,
   Pencil,
-  Loader2,
+  Printer,
 } from "lucide-react";
-import { toast } from "sonner";
 import {
   NAMA_BULAN,
-  TIPE_SEWA_META,
   formatDate,
-  formatDateInput,
   formatPembayaranPeriode,
   formatRupiah,
-  type TipeSewaType,
 } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Select,
@@ -44,42 +37,18 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
   PaymentStatusBadge,
   RentalTypeBadge,
 } from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
+import {
+  PembayaranDeleteDialog,
+  PembayaranEditDialog,
+  type EditablePembayaranItem,
+} from "@/components/pembayaran/pembayaran-edit-dialog";
 
-export interface PembayaranListItem {
-  id: string;
+export interface PembayaranListItem extends EditablePembayaranItem {
   penghuniId: string;
-  tipePeriode: string;
-  bulan: number;
-  tahun: number;
-  jumlahUnit: number;
-  periodeMulai: string | null;
-  periodeSelesai: string | null;
-  jumlahBayar: number;
-  statusBayar: string;
-  keterangan: string | null;
-  tanggalBayar: string | null;
   jatuhTempo: string;
   penghuni: {
     id: string;
@@ -88,18 +57,6 @@ export interface PembayaranListItem {
     tipeSewa: string;
     tarifBulanan: number;
   };
-}
-
-function getExpectedTotal(item: PembayaranListItem): number {
-  const tipe =
-    item.tipePeriode === "mingguan" || item.tipePeriode === "harian"
-      ? (item.tipePeriode as TipeSewaType)
-      : "bulanan";
-  const unitRate =
-    item.penghuni.tipeSewa === tipe
-      ? item.penghuni.tarifBulanan
-      : TIPE_SEWA_META[tipe].defaultTarif;
-  return unitRate * (item.jumlahUnit || 1);
 }
 
 export function PembayaranManager({
@@ -119,17 +76,12 @@ export function PembayaranManager({
     initialPenghuniFilter || "semua"
   );
 
-  const [editTarget, setEditTarget] = useState<PembayaranListItem | null>(null);
-  const [editJumlah, setEditJumlah] = useState(0);
-  const [editStatus, setEditStatus] = useState("lunas");
-  const [editTanggal, setEditTanggal] = useState(formatDateInput(new Date()));
-  const [editKeterangan, setEditKeterangan] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
-
-  const [deleteTarget, setDeleteTarget] = useState<PembayaranListItem | null>(
+  const [editTarget, setEditTarget] = useState<EditablePembayaranItem | null>(
     null
   );
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [editMode, setEditMode] = useState<"tambah" | "set">("tambah");
+  const [deleteTarget, setDeleteTarget] =
+    useState<EditablePembayaranItem | null>(null);
 
   const tahunOptions = useMemo(() => {
     const set = new Set<number>();
@@ -192,78 +144,6 @@ export function PembayaranManager({
     [filtered]
   );
 
-  function openEditModal(item: PembayaranListItem, presetLunas = false) {
-    setEditTarget(item);
-    if (presetLunas) {
-      setEditJumlah(getExpectedTotal(item));
-      setEditStatus("lunas");
-    } else {
-      setEditJumlah(item.jumlahBayar);
-      setEditStatus(item.statusBayar);
-    }
-    setEditTanggal(
-      item.tanggalBayar
-        ? formatDateInput(item.tanggalBayar)
-        : formatDateInput(new Date())
-    );
-    setEditKeterangan(item.keterangan ?? "");
-  }
-
-  async function handleSaveEdit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!editTarget) return;
-
-    setIsSaving(true);
-    try {
-      const res = await fetch(`/api/pembayaran/${editTarget.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          jumlahBayar: Number(editJumlah),
-          statusBayar: editStatus,
-          tanggalBayar: editStatus === "belum_bayar" ? null : editTanggal,
-          keterangan: editKeterangan,
-        }),
-      });
-
-      const payload = await res.json();
-      if (!res.ok) {
-        toast.error(payload.error || "Gagal memperbarui pembayaran.");
-        return;
-      }
-
-      toast.success("Status pembayaran berhasil diperbarui.");
-      setEditTarget(null);
-      router.refresh();
-    } catch {
-      toast.error("Gagal menghubungi server.");
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  async function handleConfirmDelete() {
-    if (!deleteTarget) return;
-    setIsDeleting(true);
-    try {
-      const res = await fetch(`/api/pembayaran/${deleteTarget.id}`, {
-        method: "DELETE",
-      });
-      const payload = await res.json();
-      if (!res.ok) {
-        toast.error(payload.error || "Gagal menghapus catatan pembayaran.");
-        return;
-      }
-      toast.success("Catatan pembayaran berhasil dihapus.");
-      setDeleteTarget(null);
-      router.refresh();
-    } catch {
-      toast.error("Gagal menghubungi server.");
-    } finally {
-      setIsDeleting(false);
-    }
-  }
-
   return (
     <div className="space-y-5">
       {/* Header */}
@@ -273,7 +153,7 @@ export function PembayaranManager({
             Riwayat & Tagihan Pembayaran
           </h1>
           <p className="mt-0.5 text-xs text-slate-500">
-            Pantau pembayaran bulanan, mingguan, dan harian beserta pelunasan DP/setengah.
+            Pantau pembayaran bulanan, mingguan, dan harian beserta tambah pelunasan/cicilan.
           </p>
         </div>
         <Button asChild size="sm">
@@ -448,7 +328,7 @@ export function PembayaranManager({
               <TableBody>
                 {filtered.map((item) => (
                   <TableRow key={item.id}>
-                    <TableCell>
+                    <TableCell className="whitespace-nowrap">
                       <Link
                         href={`/penghuni/${item.penghuni.id}`}
                         className="font-medium text-slate-900 hover:text-indigo-600"
@@ -459,7 +339,7 @@ export function PembayaranManager({
                         Kamar {item.penghuni.noKamar}
                       </p>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="whitespace-nowrap">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="font-medium text-slate-800">
                           {formatPembayaranPeriode(item)}
@@ -467,28 +347,45 @@ export function PembayaranManager({
                         <RentalTypeBadge tipe={item.tipePeriode} />
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="whitespace-nowrap">
                       <PaymentStatusBadge status={item.statusBayar} />
                     </TableCell>
-                    <TableCell className="text-right font-medium tabular-nums">
+                    <TableCell className="text-right font-medium tabular-nums whitespace-nowrap">
                       {formatRupiah(item.jumlahBayar)}
                     </TableCell>
-                    <TableCell className="hidden text-xs text-slate-500 md:table-cell tabular-nums">
+                    <TableCell className="hidden text-xs text-slate-500 md:table-cell tabular-nums whitespace-nowrap">
                       {formatDate(item.tanggalBayar)}
                     </TableCell>
-                    <TableCell className="hidden text-xs text-slate-500 lg:table-cell tabular-nums">
+                    <TableCell className="hidden text-xs text-slate-500 lg:table-cell tabular-nums whitespace-nowrap">
                       {formatDate(item.jatuhTempo)}
                     </TableCell>
-                    <TableCell className="hidden max-w-[200px] truncate text-xs text-slate-500 xl:table-cell">
+                    <TableCell className="hidden max-w-[180px] truncate text-xs text-slate-500 xl:table-cell">
                       {item.keterangan || "—"}
                     </TableCell>
-                    <TableCell className="text-right">
-                      <div className="inline-flex items-center justify-end gap-1">
+                    <TableCell className="text-right whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-0.5">
+                        {item.statusBayar !== "belum_bayar" ||
+                        item.jumlahBayar > 0 ? (
+                          <Button
+                            asChild
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            title="Cetak Nota"
+                          >
+                            <Link href={`/pembayaran/${item.id}/nota`}>
+                              <Printer className="h-4 w-4 text-indigo-600" />
+                            </Link>
+                          </Button>
+                        ) : null}
                         {item.statusBayar !== "lunas" ? (
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => openEditModal(item, true)}
+                            onClick={() => {
+                              setEditMode("tambah");
+                              setEditTarget(item);
+                            }}
                           >
                             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                             Lunasi
@@ -497,14 +394,19 @@ export function PembayaranManager({
                         <Button
                           variant="ghost"
                           size="icon"
-                          title="Edit Pembayaran"
-                          onClick={() => openEditModal(item, false)}
+                          className="h-8 w-8"
+                          title="Edit / Koreksi Pembayaran"
+                          onClick={() => {
+                            setEditMode("set");
+                            setEditTarget(item);
+                          }}
                         >
                           <Pencil className="h-4 w-4 text-slate-500" />
                         </Button>
                         <Button
                           variant="ghost"
                           size="icon"
+                          className="h-8 w-8"
                           title="Hapus"
                           onClick={() => setDeleteTarget(item)}
                         >
@@ -520,143 +422,22 @@ export function PembayaranManager({
         </CardContent>
       </Card>
 
-      {/* Edit / Lunasi Modal */}
-      <Dialog
-        open={Boolean(editTarget)}
+      <PembayaranEditDialog
+        target={editTarget}
+        initialMode={editMode}
         onOpenChange={(open) => {
           if (!open) setEditTarget(null);
         }}
-      >
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Perbarui Pembayaran</DialogTitle>
-            <DialogDescription>
-              {editTarget
-                ? `${editTarget.penghuni.nama} (Kamar ${editTarget.penghuni.noKamar}) — ${formatPembayaranPeriode(editTarget)}`
-                : ""}
-            </DialogDescription>
-          </DialogHeader>
+        onSuccess={() => router.refresh()}
+      />
 
-          <form onSubmit={handleSaveEdit} className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Status Pembayaran</Label>
-                <Select
-                  value={editStatus}
-                  onValueChange={(val) => {
-                    setEditStatus(val);
-                    if (val === "lunas" && editTarget) {
-                      setEditJumlah(getExpectedTotal(editTarget));
-                    } else if (val === "belum_bayar") {
-                      setEditJumlah(0);
-                    }
-                  }}
-                  disabled={isSaving}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="lunas">Lunas</SelectItem>
-                    <SelectItem value="setengah">Setengah</SelectItem>
-                    <SelectItem value="dp">DP / Sebagian</SelectItem>
-                    <SelectItem value="belum_bayar">Belum Bayar</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="editJumlah">Total Terbayar</Label>
-                <CurrencyInput
-                  id="editJumlah"
-                  showZero
-                  value={editJumlah}
-                  onValueChange={setEditJumlah}
-                  disabled={isSaving}
-                />
-              </div>
-            </div>
-
-            {editStatus !== "belum_bayar" ? (
-              <div className="space-y-1.5">
-                <Label htmlFor="editTanggal">Tanggal Bayar</Label>
-                <Input
-                  id="editTanggal"
-                  type="date"
-                  value={editTanggal}
-                  onChange={(e) => setEditTanggal(e.target.value)}
-                  disabled={isSaving}
-                />
-              </div>
-            ) : null}
-
-            <div className="space-y-1.5">
-              <Label htmlFor="editKeterangan">Keterangan</Label>
-              <Textarea
-                id="editKeterangan"
-                value={editKeterangan}
-                onChange={(e) => setEditKeterangan(e.target.value)}
-                disabled={isSaving}
-              />
-            </div>
-
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setEditTarget(null)}
-                disabled={isSaving}
-              >
-                Batal
-              </Button>
-              <Button type="submit" disabled={isSaving}>
-                {isSaving ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Menyimpan...
-                  </>
-                ) : (
-                  "Simpan Perubahan"
-                )}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-
-      {/* Delete Confirmation */}
-      <AlertDialog
-        open={Boolean(deleteTarget)}
+      <PembayaranDeleteDialog
+        target={deleteTarget}
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null);
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Hapus catatan pembayaran?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Anda akan menghapus catatan pembayaran{" "}
-              <span className="font-medium text-slate-800">
-                {deleteTarget?.penghuni.nama} (
-                {deleteTarget ? formatPembayaranPeriode(deleteTarget) : ""})
-              </span>
-              . Tindakan ini tidak dapat dibatalkan.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeleting}>Batal</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(e) => {
-                e.preventDefault();
-                handleConfirmDelete();
-              }}
-              disabled={isDeleting}
-            >
-              {isDeleting ? "Menghapus..." : "Ya, Hapus"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        onSuccess={() => router.refresh()}
+      />
     </div>
   );
 }

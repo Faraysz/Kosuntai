@@ -135,12 +135,12 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 lg:flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:w-60 lg:border-r lg:border-slate-200 lg:bg-white">
+      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:w-60 lg:border-r lg:border-slate-200 lg:bg-white print:hidden">
         {sidebarContent}
       </aside>
 
       {/* Mobile Header */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur-sm lg:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white/95 px-4 backdrop-blur-sm lg:hidden print:hidden">
         <Link href="/">
           <BrandLogo showSubtext kosName={user.kosName} />
         </Link>
@@ -176,8 +176,8 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
       ) : null}
 
       {/* Main Content */}
-      <main className="flex-1 lg:pl-60">
-        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <main className="min-w-0 w-full flex-1 lg:pl-60 print:pl-0">
+        <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8 print:max-w-none print:p-0">
           {children}
         </div>
       </main>

@@ -55,6 +55,7 @@ async function PembayaranBaruContent({
           periodeSelesai: true,
           statusBayar: true,
         },
+        orderBy: [{ tahun: "desc" }, { bulan: "desc" }, { createdAt: "desc" }],
       },
     },
     orderBy: { noKamar: "asc" },

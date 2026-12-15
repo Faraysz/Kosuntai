@@ -14,7 +14,6 @@ import prisma from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import {
   formatDate,
-  formatPembayaranPeriode,
   formatRupiah,
   getTipeSewaMeta,
 } from "@/lib/utils";
@@ -26,20 +25,16 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  PaymentStatusBadge,
   RentalTypeBadge,
   ResidentStatusBadge,
 } from "@/components/status-badge";
+import { PenghuniStatusAction } from "@/components/penghuni/penghuni-status-action";
+import {
+  PenghuniPembayaranTable,
+  type PenghuniPaymentRow,
+} from "@/components/penghuni/penghuni-pembayaran-table";
 import { EmptyState } from "@/components/empty-state";
 
 export const metadata: Metadata = {
@@ -60,7 +55,7 @@ async function PenghuniDetailContent({
     where: { id, userId: user.id },
     include: {
       pembayaran: {
-        orderBy: [{ tahun: "desc" }, { bulan: "desc" }],
+        orderBy: [{ tahun: "desc" }, { bulan: "desc" }, { createdAt: "desc" }],
       },
     },
   });
@@ -73,12 +68,37 @@ async function PenghuniDetailContent({
     (sum, item) => sum + item.jumlahBayar,
     0
   );
-  const totalLunasBulan = penghuni.pembayaran.filter(
+  const totalLunasPeriode = penghuni.pembayaran.filter(
     (item) => item.statusBayar === "lunas"
   ).length;
   const totalBelumLunas = penghuni.pembayaran.filter(
     (item) => item.statusBayar !== "lunas"
   ).length;
+
+  const serializedPayments: PenghuniPaymentRow[] = penghuni.pembayaran.map(
+    (pay) => ({
+      id: pay.id,
+      tipePeriode: pay.tipePeriode,
+      bulan: pay.bulan,
+      tahun: pay.tahun,
+      jumlahUnit: pay.jumlahUnit,
+      periodeMulai: pay.periodeMulai ? pay.periodeMulai.toISOString() : null,
+      periodeSelesai: pay.periodeSelesai
+        ? pay.periodeSelesai.toISOString()
+        : null,
+      jumlahBayar: pay.jumlahBayar,
+      statusBayar: pay.statusBayar,
+      keterangan: pay.keterangan,
+      tanggalBayar: pay.tanggalBayar ? pay.tanggalBayar.toISOString() : null,
+      jatuhTempo: pay.jatuhTempo.toISOString(),
+      penghuni: {
+        nama: penghuni.nama,
+        noKamar: penghuni.noKamar,
+        tipeSewa: penghuni.tipeSewa,
+        tarifBulanan: penghuni.tarifBulanan,
+      },
+    })
+  );
 
   return (
     <div className="space-y-6">
@@ -100,12 +120,21 @@ async function PenghuniDetailContent({
           </div>
         </div>
 
-        <Button asChild size="sm">
-          <Link href={`/pembayaran/baru?penghuniId=${penghuni.id}`}>
-            <Plus className="h-4 w-4" />
-            Catat Pembayaran
-          </Link>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <PenghuniStatusAction
+            id={penghuni.id}
+            nama={penghuni.nama}
+            status={penghuni.status}
+          />
+          {penghuni.status === "aktif" ? (
+            <Button asChild size="sm">
+              <Link href={`/pembayaran/baru?penghuniId=${penghuni.id}`}>
+                <Plus className="h-4 w-4" />
+                Catat Pembayaran
+              </Link>
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       {/* Info Cards */}
@@ -147,7 +176,7 @@ async function PenghuniDetailContent({
               {formatRupiah(totalTerbayar)}
             </p>
             <p className="mt-1 text-xs text-slate-500">
-              {totalLunasBulan} bulan berstatus lunas
+              {totalLunasPeriode} periode berstatus lunas
             </p>
           </CardContent>
         </Card>
@@ -174,17 +203,17 @@ async function PenghuniDetailContent({
         <CardHeader className="border-b border-slate-100 pb-4">
           <CardTitle>Riwayat Pembayaran Lengkap</CardTitle>
           <CardDescription>
-            Semua catatan pembayaran bulanan, DP, dan paket multi-bulan untuk{" "}
+            Kelola pelunasan DP, koreksi nominal, atau hapus catatan pembayaran untuk{" "}
             {penghuni.nama}.
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
-          {penghuni.pembayaran.length === 0 ? (
+          {serializedPayments.length === 0 ? (
             <div className="p-6">
               <EmptyState
                 icon={Receipt}
                 title="Belum ada riwayat pembayaran"
-                description="Catat pembayaran pertama untuk penghuni ini agar jadwal jatuh tempo bulanannya tercatat otomatis."
+                description="Catat pembayaran pertama untuk penghuni ini agar jadwal jatuh temponya tercatat otomatis."
                 action={
                   <Button asChild size="sm">
                     <Link href={`/pembayaran/baru?penghuniId=${penghuni.id}`}>
@@ -196,63 +225,7 @@ async function PenghuniDetailContent({
               />
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Periode</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Jumlah Bayar</TableHead>
-                  <TableHead className="hidden sm:table-cell">
-                    Tgl Bayar
-                  </TableHead>
-                  <TableHead className="hidden sm:table-cell">
-                    Jatuh Tempo
-                  </TableHead>
-                  <TableHead className="hidden md:table-cell">
-                    Keterangan
-                  </TableHead>
-                  <TableHead className="text-right">Aksi</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {penghuni.pembayaran.map((pay) => (
-                  <TableRow key={pay.id}>
-                    <TableCell className="font-medium text-slate-900">
-                      <div className="flex items-center gap-2">
-                        <span>{formatPembayaranPeriode(pay)}</span>
-                        <RentalTypeBadge tipe={pay.tipePeriode} />
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <PaymentStatusBadge status={pay.statusBayar} />
-                    </TableCell>
-                    <TableCell className="text-right font-medium tabular-nums">
-                      {formatRupiah(pay.jumlahBayar)}
-                    </TableCell>
-                    <TableCell className="hidden text-xs text-slate-500 sm:table-cell tabular-nums">
-                      {formatDate(pay.tanggalBayar)}
-                    </TableCell>
-                    <TableCell className="hidden text-xs text-slate-500 sm:table-cell tabular-nums">
-                      {formatDate(pay.jatuhTempo)}
-                    </TableCell>
-                    <TableCell className="hidden max-w-[240px] truncate text-xs text-slate-500 md:table-cell">
-                      {pay.keterangan || "—"}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {pay.statusBayar !== "lunas" ? (
-                        <Button asChild variant="outline" size="sm">
-                          <Link href={`/pembayaran?penghuniId=${penghuni.id}`}>
-                            Lunasi
-                          </Link>
-                        </Button>
-                      ) : (
-                        <span className="text-xs text-slate-400">Selesai</span>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <PenghuniPembayaranTable payments={serializedPayments} />
           )}
         </CardContent>
       </Card>

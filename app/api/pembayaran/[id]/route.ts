@@ -2,6 +2,14 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { updatePembayaranSchema } from "@/lib/validations";
+import {
+  TIPE_SEWA_META,
+  buildBulananPeriodeKey,
+  buildDatePeriodeKey,
+  computeJatuhTempo,
+  parseLocalDate,
+  type TipeSewaType,
+} from "@/lib/utils";
 
 export async function PATCH(
   req: Request,
@@ -20,7 +28,13 @@ export async function PATCH(
         penghuni: { userId: user.id },
       },
       include: {
-        penghuni: { select: { tarifBulanan: true } },
+        penghuni: {
+          select: {
+            tarifBulanan: true,
+            tipeSewa: true,
+            tanggalMasuk: true,
+          },
+        },
       },
     });
 
@@ -43,17 +57,133 @@ export async function PATCH(
       );
     }
 
+    const d = parsed.data;
+    const nextTipe: TipeSewaType =
+      d.tipePeriode ??
+      (existing.tipePeriode === "mingguan" || existing.tipePeriode === "harian"
+        ? (existing.tipePeriode as TipeSewaType)
+        : "bulanan");
+
+    let nextBulan = d.bulan ?? existing.bulan;
+    let nextTahun = d.tahun ?? existing.tahun;
+    let nextPeriodeMulai: Date | null = existing.periodeMulai;
+    let nextPeriodeSelesai: Date | null = existing.periodeSelesai;
+    let nextPeriodeKey = existing.periodeKey;
+    const nextJumlahUnit = d.jumlahUnit ?? existing.jumlahUnit;
+    let nextJatuhTempo = existing.jatuhTempo;
+
+    if (d.mode === "set") {
+      if (nextTipe === "bulanan") {
+        nextPeriodeMulai = null;
+        nextPeriodeSelesai = null;
+        nextPeriodeKey = buildBulananPeriodeKey(nextBulan, nextTahun);
+        nextJatuhTempo = d.jatuhTempo
+          ? parseLocalDate(d.jatuhTempo)
+          : d.bulan || d.tahun
+          ? computeJatuhTempo(
+              nextBulan,
+              nextTahun,
+              existing.penghuni.tanggalMasuk
+            )
+          : existing.jatuhTempo;
+      } else {
+        if (d.periodeMulai) {
+          nextPeriodeMulai = parseLocalDate(d.periodeMulai);
+          nextBulan = nextPeriodeMulai.getMonth() + 1;
+          nextTahun = nextPeriodeMulai.getFullYear();
+        }
+        if (d.periodeSelesai) {
+          nextPeriodeSelesai = parseLocalDate(d.periodeSelesai);
+        }
+        if (nextPeriodeMulai) {
+          nextPeriodeKey = buildDatePeriodeKey(nextTipe, nextPeriodeMulai);
+        }
+        if (d.jatuhTempo) {
+          nextJatuhTempo = parseLocalDate(d.jatuhTempo);
+        } else if (d.periodeMulai && nextPeriodeMulai) {
+          nextJatuhTempo = new Date(
+            nextPeriodeMulai.getFullYear(),
+            nextPeriodeMulai.getMonth(),
+            nextPeriodeMulai.getDate(),
+            23,
+            59,
+            59,
+            0
+          );
+        }
+      }
+
+      if (nextPeriodeKey !== existing.periodeKey) {
+        const conflict = await prisma.pembayaran.findFirst({
+          where: {
+            penghuniId: existing.penghuniId,
+            periodeKey: nextPeriodeKey,
+            id: { not: existing.id },
+          },
+          select: { id: true },
+        });
+        if (conflict) {
+          return NextResponse.json(
+            {
+              error:
+                "Periode tersebut sudah memiliki catatan pembayaran lain untuk penghuni ini.",
+            },
+            { status: 409 }
+          );
+        }
+      }
+    }
+
+    const unitRate =
+      existing.penghuni.tipeSewa === nextTipe
+        ? existing.penghuni.tarifBulanan
+        : TIPE_SEWA_META[nextTipe].defaultTarif;
+    const expectedTotal = unitRate * (nextJumlahUnit || 1);
+
+    let nextJumlahBayar = d.jumlahBayar;
+    let nextStatus = d.statusBayar;
+
+    if (d.mode === "tambah") {
+      nextJumlahBayar = existing.jumlahBayar + d.jumlahBayar;
+      if (!nextStatus) {
+        if (nextJumlahBayar >= expectedTotal) {
+          nextStatus = "lunas";
+        } else if (nextJumlahBayar >= Math.round(expectedTotal / 2)) {
+          nextStatus = "setengah";
+        } else if (nextJumlahBayar > 0) {
+          nextStatus = "dp";
+        } else {
+          nextStatus = "belum_bayar";
+        }
+      }
+    } else if (!nextStatus) {
+      nextStatus = existing.statusBayar as
+        | "lunas"
+        | "setengah"
+        | "dp"
+        | "belum_bayar";
+    }
+
     const updated = await prisma.pembayaran.update({
       where: { id },
       data: {
-        jumlahBayar: parsed.data.jumlahBayar,
-        statusBayar: parsed.data.statusBayar,
-        keterangan: parsed.data.keterangan ?? existing.keterangan,
+        tipePeriode: nextTipe,
+        periodeKey: nextPeriodeKey,
+        bulan: nextBulan,
+        tahun: nextTahun,
+        jumlahUnit: nextJumlahUnit,
+        periodeMulai: nextPeriodeMulai,
+        periodeSelesai: nextPeriodeSelesai,
+        jatuhTempo: nextJatuhTempo,
+        jumlahBayar: nextJumlahBayar,
+        statusBayar: nextStatus,
+        keterangan:
+          d.keterangan !== undefined ? d.keterangan : existing.keterangan,
         tanggalBayar:
-          parsed.data.statusBayar === "belum_bayar"
+          nextStatus === "belum_bayar"
             ? null
-            : parsed.data.tanggalBayar
-            ? new Date(parsed.data.tanggalBayar)
+            : d.tanggalBayar
+            ? parseLocalDate(d.tanggalBayar)
             : existing.tanggalBayar ?? new Date(),
       },
     });

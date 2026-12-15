@@ -32,7 +32,7 @@ model Penghuni {
   createdAt    DateTime     @default(now())
   pembayaran   Pembayaran[]
 
-  @@unique([userId, noKamar])
+  @@index([userId, noKamar, status])
   @@index([userId, status])
 }
 

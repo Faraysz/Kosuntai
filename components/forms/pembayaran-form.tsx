@@ -339,6 +339,16 @@ export function PembayaranForm({
                   })}
                 </SelectContent>
               </Select>
+              {selectedPenghuni && selectedPenghuni.existingPeriods.length > 0 ? (
+                <p className="text-[11px] text-slate-500">
+                  Sewa terakhir tercatat:{" "}
+                  <span className="font-medium text-slate-700">
+                    {formatPembayaranPeriode(
+                      selectedPenghuni.existingPeriods[0]
+                    )}
+                  </span>
+                </p>
+              ) : null}
               {errors.penghuniId ? (
                 <p className="text-xs text-rose-600">
                   {errors.penghuniId.message}

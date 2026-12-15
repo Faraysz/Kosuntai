@@ -67,23 +67,24 @@ export async function POST(req: Request) {
     }
 
     const noKamar = parsed.data.noKamar.trim();
-    const existingKamar = await prisma.penghuni.findUnique({
-      where: {
-        userId_noKamar: {
+    if (parsed.data.status === "aktif") {
+      const existingKamar = await prisma.penghuni.findFirst({
+        where: {
           userId: user.id,
           noKamar,
+          status: "aktif",
         },
-      },
-      select: { id: true, nama: true },
-    });
+        select: { id: true, nama: true },
+      });
 
-    if (existingKamar) {
-      return NextResponse.json(
-        {
-          error: `Kamar ${noKamar} sudah ditempati/terdaftar atas nama ${existingKamar.nama}.`,
-        },
-        { status: 409 }
-      );
+      if (existingKamar) {
+        return NextResponse.json(
+          {
+            error: `Kamar ${noKamar} sedang ditempati oleh ${existingKamar.nama} (status Aktif). Tandai Keluar terlebih dahulu jika kamar sudah kosong.`,
+          },
+          { status: 409 }
+        );
+      }
     }
 
     const created = await prisma.penghuni.create({
