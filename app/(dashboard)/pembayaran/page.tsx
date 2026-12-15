@@ -34,6 +34,7 @@ async function PembayaranPageContent({
           id: true,
           nama: true,
           noKamar: true,
+          noHp: true,
           tipeSewa: true,
           tarifBulanan: true,
         },
@@ -65,6 +66,7 @@ async function PembayaranPageContent({
     <PembayaranManager
       initialData={serialized}
       initialPenghuniFilter={params.penghuniId}
+      kosName={user.kosName}
     />
   );
 }

@@ -94,6 +94,7 @@ async function PenghuniDetailContent({
       penghuni: {
         nama: penghuni.nama,
         noKamar: penghuni.noKamar,
+        noHp: penghuni.noHp,
         tipeSewa: penghuni.tipeSewa,
         tarifBulanan: penghuni.tarifBulanan,
       },
@@ -225,7 +226,10 @@ async function PenghuniDetailContent({
               />
             </div>
           ) : (
-            <PenghuniPembayaranTable payments={serializedPayments} />
+            <PenghuniPembayaranTable
+              payments={serializedPayments}
+              kosName={user.kosName}
+            />
           )}
         </CardContent>
       </Card>

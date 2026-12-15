@@ -11,9 +11,11 @@ import {
   Receipt,
   Pencil,
   Printer,
+  MessageCircle,
 } from "lucide-react";
 import {
   NAMA_BULAN,
+  buildWhatsAppTagihanUrl,
   formatDate,
   formatPembayaranPeriode,
   formatRupiah,
@@ -44,6 +46,7 @@ import { EmptyState } from "@/components/empty-state";
 import {
   PembayaranDeleteDialog,
   PembayaranEditDialog,
+  getExpectedPembayaranTotal,
   type EditablePembayaranItem,
 } from "@/components/pembayaran/pembayaran-edit-dialog";
 
@@ -54,6 +57,7 @@ export interface PembayaranListItem extends EditablePembayaranItem {
     id: string;
     nama: string;
     noKamar: string;
+    noHp?: string;
     tipeSewa: string;
     tarifBulanan: number;
   };
@@ -62,9 +66,11 @@ export interface PembayaranListItem extends EditablePembayaranItem {
 export function PembayaranManager({
   initialData,
   initialPenghuniFilter,
+  kosName,
 }: {
   initialData: PembayaranListItem[];
   initialPenghuniFilter?: string;
+  kosName?: string | null;
 }) {
   const router = useRouter();
   const [search, setSearch] = useState("");
@@ -326,96 +332,132 @@ export function PembayaranManager({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="whitespace-nowrap">
-                      <Link
-                        href={`/penghuni/${item.penghuni.id}`}
-                        className="font-medium text-slate-900 hover:text-indigo-600"
-                      >
-                        {item.penghuni.nama}
-                      </Link>
-                      <p className="text-xs text-slate-500">
-                        Kamar {item.penghuni.noKamar}
-                      </p>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-medium text-slate-800">
-                          {formatPembayaranPeriode(item)}
-                        </span>
-                        <RentalTypeBadge tipe={item.tipePeriode} />
-                      </div>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      <PaymentStatusBadge status={item.statusBayar} />
-                    </TableCell>
-                    <TableCell className="text-right font-medium tabular-nums whitespace-nowrap">
-                      {formatRupiah(item.jumlahBayar)}
-                    </TableCell>
-                    <TableCell className="hidden text-xs text-slate-500 md:table-cell tabular-nums whitespace-nowrap">
-                      {formatDate(item.tanggalBayar)}
-                    </TableCell>
-                    <TableCell className="hidden text-xs text-slate-500 lg:table-cell tabular-nums whitespace-nowrap">
-                      {formatDate(item.jatuhTempo)}
-                    </TableCell>
-                    <TableCell className="hidden max-w-[180px] truncate text-xs text-slate-500 xl:table-cell">
-                      {item.keterangan || "—"}
-                    </TableCell>
-                    <TableCell className="text-right whitespace-nowrap">
-                      <div className="inline-flex items-center justify-end gap-0.5">
-                        {item.statusBayar !== "belum_bayar" ||
-                        item.jumlahBayar > 0 ? (
+                {filtered.map((item) => {
+                  const expectedTotal = getExpectedPembayaranTotal(item);
+                  const sisa = Math.max(0, expectedTotal - item.jumlahBayar);
+                  const waUrl =
+                    item.statusBayar !== "lunas" && item.penghuni.noHp
+                      ? buildWhatsAppTagihanUrl({
+                          noHp: item.penghuni.noHp,
+                          nama: item.penghuni.nama,
+                          noKamar: item.penghuni.noKamar,
+                          kosName,
+                          periodeLabel: formatPembayaranPeriode(item),
+                          totalTagihan: expectedTotal,
+                          sudahDibayar: item.jumlahBayar,
+                          sisaTagihan: sisa,
+                          jatuhTempo: item.jatuhTempo,
+                        })
+                      : null;
+                  return (
+                    <TableRow key={item.id}>
+                      <TableCell className="whitespace-nowrap">
+                        <Link
+                          href={`/penghuni/${item.penghuni.id}`}
+                          className="font-medium text-slate-900 hover:text-indigo-600"
+                        >
+                          {item.penghuni.nama}
+                        </Link>
+                        <p className="text-xs text-slate-500">
+                          Kamar {item.penghuni.noKamar}
+                        </p>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-medium text-slate-800">
+                            {formatPembayaranPeriode(item)}
+                          </span>
+                          <RentalTypeBadge tipe={item.tipePeriode} />
+                        </div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <PaymentStatusBadge status={item.statusBayar} />
+                      </TableCell>
+                      <TableCell className="text-right font-medium tabular-nums whitespace-nowrap">
+                        {formatRupiah(item.jumlahBayar)}
+                      </TableCell>
+                      <TableCell className="hidden text-xs text-slate-500 md:table-cell tabular-nums whitespace-nowrap">
+                        {formatDate(item.tanggalBayar)}
+                      </TableCell>
+                      <TableCell className="hidden text-xs text-slate-500 lg:table-cell tabular-nums whitespace-nowrap">
+                        {formatDate(item.jatuhTempo)}
+                      </TableCell>
+                      <TableCell className="hidden max-w-[180px] truncate text-xs text-slate-500 xl:table-cell">
+                        {item.keterangan || "—"}
+                      </TableCell>
+                      <TableCell className="text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-0.5">
+                          {waUrl ? (
+                            <Button
+                              asChild
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              title="Tagih via WhatsApp"
+                            >
+                              <a
+                                href={waUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                              >
+                                <MessageCircle className="h-4 w-4 text-emerald-600" />
+                              </a>
+                            </Button>
+                          ) : null}
                           <Button
                             asChild
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8"
-                            title="Cetak Nota"
+                            title={
+                              item.statusBayar === "belum_bayar"
+                                ? "Cetak Invoice Tagihan"
+                                : "Cetak Nota"
+                            }
                           >
                             <Link href={`/pembayaran/${item.id}/nota`}>
                               <Printer className="h-4 w-4 text-indigo-600" />
                             </Link>
                           </Button>
-                        ) : null}
-                        {item.statusBayar !== "lunas" ? (
+                          {item.statusBayar !== "lunas" ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setEditMode("tambah");
+                                setEditTarget(item);
+                              }}
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                              Lunasi
+                            </Button>
+                          ) : null}
                           <Button
-                            variant="outline"
-                            size="sm"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            title="Edit / Koreksi Pembayaran"
                             onClick={() => {
-                              setEditMode("tambah");
+                              setEditMode("set");
                               setEditTarget(item);
                             }}
                           >
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                            Lunasi
+                            <Pencil className="h-4 w-4 text-slate-500" />
                           </Button>
-                        ) : null}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          title="Edit / Koreksi Pembayaran"
-                          onClick={() => {
-                            setEditMode("set");
-                            setEditTarget(item);
-                          }}
-                        >
-                          <Pencil className="h-4 w-4 text-slate-500" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          title="Hapus"
-                          onClick={() => setDeleteTarget(item)}
-                        >
-                          <Trash2 className="h-4 w-4 text-rose-500" />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            title="Hapus"
+                            onClick={() => setDeleteTarget(item)}
+                          >
+                            <Trash2 className="h-4 w-4 text-rose-500" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}

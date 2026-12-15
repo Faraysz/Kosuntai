@@ -231,3 +231,60 @@ export function getInitials(name: string): string {
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
+
+export function normalizeWhatsAppNumber(noHp: string): string {
+  const digits = noHp.replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("0")) return `62${digits.slice(1)}`;
+  if (digits.startsWith("8")) return `62${digits}`;
+  return digits;
+}
+
+export function buildWhatsAppTagihanUrl(params: {
+  noHp: string;
+  nama: string;
+  noKamar: string;
+  kosName?: string | null;
+  periodeLabel: string;
+  totalTagihan: number;
+  sudahDibayar: number;
+  sisaTagihan: number;
+  jatuhTempo: Date | string;
+  sisaHari?: number;
+}): string | null {
+  const phone = normalizeWhatsAppNumber(params.noHp);
+  if (!phone) return null;
+
+  const kosLabel = params.kosName ? ` ${params.kosName}` : "";
+  const tglJatuhTempo = formatDate(params.jatuhTempo);
+
+  let statusWaktu = `jatuh tempo pada ${tglJatuhTempo}`;
+  if (typeof params.sisaHari === "number") {
+    if (params.sisaHari < 0) {
+      statusWaktu = `sudah melewati jatuh tempo (${tglJatuhTempo}, lewat ${Math.abs(
+        params.sisaHari
+      )} hari)`;
+    } else if (params.sisaHari === 0) {
+      statusWaktu = `jatuh tempo hari ini (${tglJatuhTempo})`;
+    } else {
+      statusWaktu = `akan jatuh tempo pada ${tglJatuhTempo} (H-${params.sisaHari})`;
+    }
+  }
+
+  const lines = [
+    `Halo Kak ${params.nama} (Kamar ${params.noKamar}),`,
+    params.sudahDibayar > 0
+      ? `Izin mengingatkan sisa pelunasan sewa kos${kosLabel} periode ${params.periodeLabel} sebesar *${formatRupiah(
+          params.sisaTagihan
+        )}* (dari total ${formatRupiah(
+          params.totalTagihan
+        )}, sudah masuk ${formatRupiah(params.sudahDibayar)}).`
+      : `Izin mengingatkan tagihan sewa kos${kosLabel} periode ${params.periodeLabel} sebesar *${formatRupiah(
+          params.sisaTagihan
+        )}*.`,
+    `Status waktu: ${statusWaktu}.`,
+    `Mohon konfirmasi setelah melakukan pembayaran ya. Terima kasih.`,
+  ];
+
+  return `https://wa.me/${phone}?text=${encodeURIComponent(lines.join("\n"))}`;
+}

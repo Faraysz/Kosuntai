@@ -7,9 +7,15 @@ import {
   buildBulananPeriodeKey,
   buildDatePeriodeKey,
   computeJatuhTempo,
+  formatPembayaranPeriode,
   parseLocalDate,
   type TipeSewaType,
 } from "@/lib/utils";
+import {
+  buildPaymentNotificationEmailContent,
+  getEmailTransportStatus,
+  sendEmail,
+} from "@/lib/email";
 
 export async function PATCH(
   req: Request,
@@ -30,6 +36,8 @@ export async function PATCH(
       include: {
         penghuni: {
           select: {
+            nama: true,
+            noKamar: true,
             tarifBulanan: true,
             tipeSewa: true,
             tanggalMasuk: true,
@@ -187,6 +195,28 @@ export async function PATCH(
             : existing.tanggalBayar ?? new Date(),
       },
     });
+
+    const deltaPaid = nextJumlahBayar - existing.jumlahBayar;
+    if (deltaPaid > 0 && user.email && getEmailTransportStatus().configured) {
+      const emailContent = buildPaymentNotificationEmailContent({
+        ownerName: user.name || "Pemilik Kos",
+        kosName: user.kosName,
+        penghuniNama: existing.penghuni.nama,
+        noKamar: existing.penghuni.noKamar,
+        periodeLabel: formatPembayaranPeriode(updated),
+        jumlahDibayarSekarang: deltaPaid,
+        totalTerbayarPeriode: updated.jumlahBayar,
+        sisaTagihan: Math.max(0, expectedTotal - updated.jumlahBayar),
+        statusBayar: updated.statusBayar,
+        isPelunasan: true,
+      });
+      void sendEmail({
+        to: user.email,
+        subject: emailContent.subject,
+        html: emailContent.html,
+        text: emailContent.text,
+      }).catch((err) => console.error("Pelunasan email notify error:", err));
+    }
 
     return NextResponse.json({ pembayaran: updated });
   } catch (error) {

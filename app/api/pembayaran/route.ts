@@ -8,6 +8,11 @@ import {
   formatPembayaranPeriode,
   parseLocalDate,
 } from "@/lib/utils";
+import {
+  buildPaymentNotificationEmailContent,
+  getEmailTransportStatus,
+  sendEmail,
+} from "@/lib/email";
 
 export async function GET(req: Request) {
   try {
@@ -223,6 +228,37 @@ export async function POST(req: Request) {
         })
       )
     );
+
+    // Kirim notifikasi email ke pemilik kos jika ada pembayaran masuk (non-blocking)
+    const totalPaidNow = created.reduce((sum, item) => sum + item.jumlahBayar, 0);
+    if (totalPaidNow > 0 && user.email && getEmailTransportStatus().configured) {
+      const first = created[0];
+      const totalExpectedAll = schedule.length * tarifPerUnit;
+      const periodeRingkas =
+        created.length > 1
+          ? `${formatPembayaranPeriode(created[0])} s/d ${formatPembayaranPeriode(
+              created[created.length - 1]
+            )} (${created.length} periode)`
+          : formatPembayaranPeriode(first);
+      const emailContent = buildPaymentNotificationEmailContent({
+        ownerName: user.name || "Pemilik Kos",
+        kosName: user.kosName,
+        penghuniNama: penghuni.nama,
+        noKamar: penghuni.noKamar,
+        periodeLabel: periodeRingkas,
+        jumlahDibayarSekarang: totalPaidNow,
+        totalTerbayarPeriode: totalPaidNow,
+        sisaTagihan: Math.max(0, totalExpectedAll - totalPaidNow),
+        statusBayar: first.statusBayar,
+        isPelunasan: false,
+      });
+      void sendEmail({
+        to: user.email,
+        subject: emailContent.subject,
+        html: emailContent.html,
+        text: emailContent.text,
+      }).catch((err) => console.error("Payment email notify error:", err));
+    }
 
     return NextResponse.json(
       {
