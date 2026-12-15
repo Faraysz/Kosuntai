@@ -23,6 +23,7 @@ import {
   type TipeSewaType,
 } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -565,13 +566,12 @@ export function PembayaranManager({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="editJumlah">Total Terbayar (Rp)</Label>
-                <Input
+                <Label htmlFor="editJumlah">Total Terbayar</Label>
+                <CurrencyInput
                   id="editJumlah"
-                  type="number"
-                  min={0}
+                  showZero
                   value={editJumlah}
-                  onChange={(e) => setEditJumlah(Number(e.target.value))}
+                  onValueChange={setEditJumlah}
                   disabled={isSaving}
                 />
               </div>

@@ -36,6 +36,7 @@ import {
   resolveJumlahUnit,
 } from "@/lib/payment-calculator";
 import { Button } from "@/components/ui/button";
+import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -578,14 +579,15 @@ export function PembayaranForm({
 
               {watched.statusPilihan === "custom" ? (
                 <div className="mt-2 space-y-1.5">
-                  <Label htmlFor="customAmount">Nominal yang Dibayar (Rp)</Label>
-                  <Input
+                  <Label htmlFor="customAmount">Nominal yang Dibayar</Label>
+                  <CurrencyInput
                     id="customAmount"
-                    type="number"
-                    min={1000}
-                    step={5000}
+                    placeholder="100.000"
+                    value={Number(watched.customAmount) || 0}
+                    onValueChange={(val) =>
+                      setValue("customAmount", val, { shouldValidate: true })
+                    }
                     disabled={isSubmitting}
-                    {...register("customAmount")}
                   />
                   {errors.customAmount ? (
                     <p className="text-xs text-rose-600">

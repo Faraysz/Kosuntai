@@ -14,6 +14,7 @@ import {
   type TipeSewaType,
 } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { CurrencyInput } from "@/components/ui/currency-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -113,6 +114,7 @@ export function PenghuniFormDialog({
 
   const currentStatus = useWatch({ control, name: "status" });
   const currentTipeSewa = useWatch({ control, name: "tipeSewa" }) || "bulanan";
+  const currentTarif = useWatch({ control, name: "tarifBulanan" });
   const tipeMeta = getTipeSewaMeta(currentTipeSewa);
 
   function handleChangeTipeSewa(val: TipeSewaType) {
@@ -222,15 +224,23 @@ export function PenghuniFormDialog({
 
             <div className="space-y-1.5">
               <Label htmlFor="tarifBulanan">
-                Tarif / {tipeMeta.label === "Bulanan" ? "Bulan" : tipeMeta.label === "Mingguan" ? "Minggu" : "Hari"} (Rp)
+                Tarif /{" "}
+                {tipeMeta.label === "Bulanan"
+                  ? "Bulan"
+                  : tipeMeta.label === "Mingguan"
+                  ? "Minggu"
+                  : "Hari"}
               </Label>
-              <Input
+              <CurrencyInput
                 id="tarifBulanan"
-                type="number"
-                step={currentTipeSewa === "harian" ? 5000 : 10000}
-                placeholder={String(tipeMeta.defaultTarif)}
+                placeholder={new Intl.NumberFormat("id-ID").format(
+                  tipeMeta.defaultTarif
+                )}
+                value={Number(currentTarif) || 0}
+                onValueChange={(val) =>
+                  setValue("tarifBulanan", val, { shouldValidate: true })
+                }
                 disabled={isSubmitting}
-                {...register("tarifBulanan")}
               />
               {errors.tarifBulanan ? (
                 <p className="text-xs text-rose-600">
