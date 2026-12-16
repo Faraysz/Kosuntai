@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Download, BarChart3 } from "lucide-react";
+import { Download, BarChart3, FileSpreadsheet } from "lucide-react";
 import {
   BarChart,
   Bar,
@@ -76,11 +76,16 @@ export interface LaporanPaymentItem {
 }
 
 function escapeCsvCell(value: string | number | null | undefined): string {
-  const str = String(value ?? "");
-  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+  const str = String(value ?? "").replace(/[\r\n]+/g, " ").trim();
+  if (str.includes(";") || str.includes(",") || str.includes('"')) {
     return `"${str.replace(/"/g, '""')}"`;
   }
   return str;
+}
+
+function formatCsvDate(date: string | null | undefined): string {
+  if (!date) return "-";
+  return formatDate(date);
 }
 
 function getExpectedTotal(item: LaporanPaymentItem): number {
@@ -104,6 +109,7 @@ export function LaporanClient({
 }) {
   const [selectedTahun, setSelectedTahun] = useState<number>(defaultTahun);
   const [selectedBulan, setSelectedBulan] = useState<string>("semua");
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
 
   const tahunOptions = useMemo(() => {
     const set = new Set<number>([defaultTahun]);
@@ -158,41 +164,114 @@ export function LaporanClient({
     });
   }, [yearPayments]);
 
+  async function handleExportExcel() {
+    if (filteredPayments.length === 0) {
+      toast.error("Tidak ada data untuk diekspor pada periode ini.");
+      return;
+    }
+
+    setIsExportingExcel(true);
+    try {
+      const url = `/api/laporan/export?tahun=${selectedTahun}&bulan=${selectedBulan}`;
+      const res = await fetch(url);
+      if (!res.ok) {
+        toast.error("Gagal mengekspor laporan Excel.");
+        return;
+      }
+
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const periodLabel =
+        selectedBulan === "semua"
+          ? `tahun-${selectedTahun}`
+          : `${NAMA_BULAN[Number(selectedBulan) - 1]?.toLowerCase()}-${selectedTahun}`;
+      link.href = blobUrl;
+      link.download = `laporan-kosuntai-${periodLabel}.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(blobUrl);
+
+      toast.success("File Excel (.xlsx) berhasil diunduh.");
+    } catch {
+      toast.error("Gagal menghubungi server saat mengekspor Excel.");
+    } finally {
+      setIsExportingExcel(false);
+    }
+  }
+
   function handleExportCsv() {
     if (filteredPayments.length === 0) {
       toast.error("Tidak ada data untuk diekspor pada periode ini.");
       return;
     }
 
+    const delimiter = ";";
     const headers = [
+      "No",
       "Kamar",
       "Nama Penghuni",
       "Tipe Sewa",
       "Periode",
-      "Tagihan Periode",
-      "Jumlah Bayar",
+      "Tagihan (Rp)",
+      "Jumlah Bayar (Rp)",
+      "Sisa Tagihan (Rp)",
       "Status Bayar",
       "Tanggal Bayar",
       "Jatuh Tempo",
       "Keterangan",
     ];
 
-    const rows = filteredPayments.map((p) => [
-      escapeCsvCell(p.penghuni.noKamar),
-      escapeCsvCell(p.penghuni.nama),
-      escapeCsvCell(getTipeSewaMeta(p.tipePeriode).label),
-      escapeCsvCell(formatPembayaranPeriode(p)),
-      escapeCsvCell(getExpectedTotal(p)),
-      escapeCsvCell(p.jumlahBayar),
-      escapeCsvCell(getStatusBayarMeta(p.statusBayar).label),
-      escapeCsvCell(p.tanggalBayar ? formatDate(p.tanggalBayar) : "-"),
-      escapeCsvCell(formatDate(p.jatuhTempo)),
-      escapeCsvCell(p.keterangan || ""),
-    ]);
+    let sumTagihan = 0;
+    let sumBayar = 0;
+    let sumSisa = 0;
+
+    const rows = filteredPayments.map((p, index) => {
+      const tagihan = getExpectedTotal(p);
+      const sisa = Math.max(0, tagihan - p.jumlahBayar);
+      sumTagihan += tagihan;
+      sumBayar += p.jumlahBayar;
+      sumSisa += sisa;
+
+      return [
+        escapeCsvCell(index + 1),
+        escapeCsvCell(p.penghuni.noKamar),
+        escapeCsvCell(p.penghuni.nama),
+        escapeCsvCell(getTipeSewaMeta(p.tipePeriode).label),
+        escapeCsvCell(formatPembayaranPeriode(p)),
+        escapeCsvCell(tagihan),
+        escapeCsvCell(p.jumlahBayar),
+        escapeCsvCell(sisa),
+        escapeCsvCell(getStatusBayarMeta(p.statusBayar).label),
+        escapeCsvCell(formatCsvDate(p.tanggalBayar)),
+        escapeCsvCell(formatCsvDate(p.jatuhTempo)),
+        escapeCsvCell(p.keterangan || "-"),
+      ];
+    });
+
+    const totalRow = [
+      "",
+      "",
+      "TOTAL",
+      "",
+      `${filteredPayments.length} transaksi`,
+      escapeCsvCell(sumTagihan),
+      escapeCsvCell(sumBayar),
+      escapeCsvCell(sumSisa),
+      "",
+      "",
+      "",
+      "",
+    ];
 
     const csvContent =
       "\uFEFF" +
-      [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n");
+      [
+        headers.join(delimiter),
+        ...rows.map((r) => r.join(delimiter)),
+        totalRow.join(delimiter),
+      ].join("\r\n");
 
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -209,7 +288,7 @@ export function LaporanClient({
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
 
-    toast.success("File CSV laporan berhasil diunduh.");
+    toast.success("File CSV laporan berhasil diunduh (siap buka di Excel).");
   }
 
   return (
@@ -256,9 +335,19 @@ export function LaporanClient({
             </SelectContent>
           </Select>
 
+          <Button
+            variant="default"
+            size="sm"
+            onClick={handleExportExcel}
+            disabled={isExportingExcel}
+          >
+            <FileSpreadsheet className="h-4 w-4" />
+            {isExportingExcel ? "Menyiapkan..." : "Export Excel (.xlsx)"}
+          </Button>
+
           <Button variant="outline" size="sm" onClick={handleExportCsv}>
             <Download className="h-4 w-4" />
-            Export CSV
+            CSV
           </Button>
         </div>
       </div>

@@ -141,7 +141,49 @@ export const penghuniStatusSchema = z.object({
   status: z.enum(["aktif", "keluar"]),
 });
 
+export const profileSchema = z
+  .object({
+    name: z.string().min(2, "Nama pemilik minimal 2 karakter").max(80),
+    kosName: z
+      .string()
+      .min(2, "Nama kos minimal 2 karakter")
+      .max(100, "Nama kos maksimal 100 karakter"),
+    email: z.string().email("Format email tidak valid"),
+    currentPassword: z.string().optional(),
+    newPassword: z.string().optional(),
+    confirmPassword: z.string().optional(),
+  })
+  .superRefine((data, ctx) => {
+    const wantsPasswordChange = Boolean(
+      data.newPassword?.trim() || data.confirmPassword?.trim()
+    );
+    if (wantsPasswordChange) {
+      if (!data.currentPassword || data.currentPassword.length < 1) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["currentPassword"],
+          message: "Masukkan password saat ini untuk mengganti password",
+        });
+      }
+      if (!data.newPassword || data.newPassword.length < 6) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["newPassword"],
+          message: "Password baru minimal 6 karakter",
+        });
+      }
+      if (data.newPassword !== data.confirmPassword) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["confirmPassword"],
+          message: "Konfirmasi password baru tidak cocok",
+        });
+      }
+    }
+  });
+
 export type LoginInput = z.infer<typeof loginSchema>;
+export type ProfileInput = z.infer<typeof profileSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type PenghuniInput = z.infer<typeof penghuniSchema>;
 export type PembayaranBatchInput = z.infer<typeof pembayaranBatchSchema>;

@@ -13,6 +13,7 @@ import {
   LogOut,
   Menu,
   X,
+  UserCog,
 } from "lucide-react";
 import { cn, getInitials } from "@/lib/utils";
 import { BrandLogo } from "@/components/brand-logo";
@@ -30,6 +31,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/penghuni", label: "Penghuni", icon: Users },
   { href: "/pembayaran", label: "Pembayaran", icon: Receipt },
   { href: "/laporan", label: "Laporan", icon: BarChart3 },
+  { href: "/profil", label: "Profil Admin", icon: UserCog },
 ];
 
 interface DashboardShellProps {
@@ -107,18 +109,25 @@ export function DashboardShell({ user, children }: DashboardShellProps) {
       </div>
 
       <div className="border-t border-slate-200 p-4">
-        <div className="flex items-center gap-2.5 rounded-lg px-1.5 py-1.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-semibold text-indigo-700 border border-indigo-100">
-            {getInitials(user.name || "Owner")}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-medium text-slate-900">
-              {user.name || "Pemilik Kos"}
-            </p>
-            <p className="truncate text-[11px] text-slate-500">
-              {user.email}
-            </p>
-          </div>
+        <div className="flex items-center gap-2 rounded-lg px-1.5 py-1.5">
+          <Link
+            href="/profil"
+            onClick={() => setMobileOpen(false)}
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-0.5 transition-colors hover:bg-slate-50"
+            title="Edit Profil Admin"
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-semibold text-indigo-700 border border-indigo-100">
+              {getInitials(user.name || "Owner")}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-medium text-slate-900">
+                {user.name || "Pemilik Kos"}
+              </p>
+              <p className="truncate text-[11px] text-slate-500">
+                {user.email}
+              </p>
+            </div>
+          </Link>
           <button
             type="button"
             onClick={() => signOut({ callbackUrl: "/login" })}
