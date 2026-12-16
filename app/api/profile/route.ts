@@ -95,7 +95,7 @@ export async function PATCH(req: Request) {
           { status: 400 }
         );
       }
-      nextPasswordHash = await bcrypt.hash(parsed.data.newPassword, 12);
+      nextPasswordHash = await bcrypt.hash(parsed.data.newPassword, 10);
     }
 
     const updated = await prisma.user.update({

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import prisma from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { penghuniSchema } from "@/lib/validations";
@@ -109,6 +110,12 @@ export async function PATCH(
       },
     });
 
+    revalidatePath("/");
+    revalidatePath("/penghuni");
+    revalidatePath(`/penghuni/${id}`);
+    revalidatePath("/pembayaran");
+    revalidatePath("/pembayaran/baru");
+
     return NextResponse.json({ penghuni: updated });
   } catch (error) {
     console.error("PATCH /api/penghuni/[id] error:", error);
@@ -130,19 +137,22 @@ export async function DELETE(
     }
 
     const { id } = await context.params;
-    const existing = await prisma.penghuni.findFirst({
+    const deleted = await prisma.penghuni.deleteMany({
       where: { id, userId: user.id },
-      select: { id: true },
     });
 
-    if (!existing) {
+    if (deleted.count === 0) {
       return NextResponse.json(
         { error: "Penghuni tidak ditemukan" },
         { status: 404 }
       );
     }
 
-    await prisma.penghuni.delete({ where: { id } });
+    revalidatePath("/");
+    revalidatePath("/penghuni");
+    revalidatePath("/pembayaran");
+    revalidatePath("/pembayaran/baru");
+    revalidatePath("/laporan");
 
     return NextResponse.json({ success: true });
   } catch (error) {

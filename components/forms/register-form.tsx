@@ -60,8 +60,7 @@ export function RegisterForm() {
       }
 
       toast.success("Akun Kosuntai berhasil dibuat!");
-      router.push("/");
-      router.refresh();
+      router.replace("/");
     } catch {
       toast.error("Gagal menghubungi server. Coba lagi.");
     } finally {

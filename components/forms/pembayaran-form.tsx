@@ -271,7 +271,6 @@ export function PembayaranForm({
         `${payload.count} record pembayaran berhasil dicatat untuk ${selectedPenghuni?.nama}!`
       );
       router.push("/pembayaran");
-      router.refresh();
     } catch {
       toast.error("Gagal menghubungi server. Coba lagi.");
     } finally {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { startTransition, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -53,6 +53,7 @@ import {
 import {
   PenghuniFormDialog,
   type PenghuniFormInitialData,
+  type SavedPenghuniPayload,
 } from "@/components/forms/penghuni-form";
 import {
   PaymentStatusBadge,
@@ -80,6 +81,13 @@ export function PenghuniManager({
   initialData: PenghuniListItem[];
 }) {
   const router = useRouter();
+  const [items, setItems] = useState<PenghuniListItem[]>(initialData);
+  const [prevInitialData, setPrevInitialData] = useState(initialData);
+  if (initialData !== prevInitialData) {
+    setPrevInitialData(initialData);
+    setItems(initialData);
+  }
+
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("aktif");
   const [tipeFilter, setTipeFilter] = useState("semua");
@@ -94,7 +102,7 @@ export function PenghuniManager({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return initialData.filter((item) => {
+    return items.filter((item) => {
       const matchStatus =
         statusFilter === "semua" || item.status === statusFilter;
       const matchTipe =
@@ -106,7 +114,7 @@ export function PenghuniManager({
         item.noHp.toLowerCase().includes(q);
       return matchStatus && matchTipe && matchSearch;
     });
-  }, [initialData, search, statusFilter, tipeFilter]);
+  }, [items, search, statusFilter, tipeFilter]);
 
   function openCreateDialog() {
     setEditingItem(null);
@@ -153,10 +161,16 @@ export function PenghuniManager({
           `${item.nama} diaktifkan kembali — silakan catat sewa baru.`
         );
         router.push(`/pembayaran/baru?penghuniId=${item.id}`);
-        router.refresh();
       } else {
         toast.success(`${item.nama} ditandai keluar.`);
-        router.refresh();
+        setItems((prev) =>
+          prev.map((row) =>
+            row.id === item.id ? { ...row, status: "keluar" } : row
+          )
+        );
+        startTransition(() => {
+          router.refresh();
+        });
       }
     } catch {
       toast.error("Gagal menghubungi server.");
@@ -177,9 +191,13 @@ export function PenghuniManager({
         toast.error(payload.error || "Gagal menghapus penghuni.");
         return;
       }
+      const deletedId = deleteTarget.id;
       toast.success(`Penghuni ${deleteTarget.nama} berhasil dihapus.`);
       setDeleteTarget(null);
-      router.refresh();
+      setItems((prev) => prev.filter((row) => row.id !== deletedId));
+      startTransition(() => {
+        router.refresh();
+      });
     } catch {
       toast.error("Gagal menghubungi server.");
     } finally {
@@ -255,12 +273,12 @@ export function PenghuniManager({
               <EmptyState
                 icon={Users}
                 title={
-                  initialData.length === 0
+                  items.length === 0
                     ? "Belum ada penghuni terdaftar"
                     : "Tidak ada penghuni yang cocok"
                 }
                 description={
-                  initialData.length === 0
+                  items.length === 0
                     ? "Tambahkan penghuni kos pertama Anda (bulanan, mingguan, atau harian)."
                     : "Coba ubah kata kunci pencarian atau filter."
                 }
@@ -441,7 +459,27 @@ export function PenghuniManager({
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         initialData={editingItem}
-        onSuccess={() => router.refresh()}
+        onSuccess={(saved: SavedPenghuniPayload, isEdit: boolean) => {
+          if (isEdit) {
+            setItems((prev) =>
+              prev.map((row) =>
+                row.id === saved.id ? { ...row, ...saved } : row
+              )
+            );
+          } else {
+            setItems((prev) => [
+              ...prev,
+              {
+                ...saved,
+                currentMonthStatus: "belum_bayar",
+                totalRiwayat: 0,
+              },
+            ]);
+          }
+          startTransition(() => {
+            router.refresh();
+          });
+        }}
       />
 
       {/* Confirm Delete Dialog */}

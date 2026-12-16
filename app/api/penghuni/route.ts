@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import prisma from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { penghuniSchema } from "@/lib/validations";
@@ -99,6 +100,10 @@ export async function POST(req: Request) {
         status: parsed.data.status,
       },
     });
+
+    revalidatePath("/");
+    revalidatePath("/penghuni");
+    revalidatePath("/pembayaran/baru");
 
     return NextResponse.json({ penghuni: created }, { status: 201 });
   } catch (error) {

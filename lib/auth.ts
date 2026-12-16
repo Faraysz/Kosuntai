@@ -1,5 +1,7 @@
+import { cache } from "react";
 import type { NextAuthOptions } from "next-auth";
 import { getServerSession } from "next-auth";
+import { connection } from "next/server";
 import CredentialsProvider from "next-auth/providers/credentials";
 import bcrypt from "bcryptjs";
 import prisma from "./db";
@@ -78,10 +80,11 @@ export const authOptions: NextAuthOptions = {
   secret: process.env.NEXTAUTH_SECRET,
 };
 
-export async function getCurrentUser() {
+export const getCurrentUser = cache(async () => {
+  await connection();
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) {
     return null;
   }
   return session.user;
-}
+});

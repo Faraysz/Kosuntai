@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -55,6 +55,12 @@ export function PenghuniPembayaranTable({
   kosName?: string | null;
 }) {
   const router = useRouter();
+  const [items, setItems] = useState<PenghuniPaymentRow[]>(payments);
+  const [prevPayments, setPrevPayments] = useState(payments);
+  if (payments !== prevPayments) {
+    setPrevPayments(payments);
+    setItems(payments);
+  }
   const [editTarget, setEditTarget] = useState<EditablePembayaranItem | null>(
     null
   );
@@ -77,7 +83,7 @@ export function PenghuniPembayaranTable({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {payments.map((pay) => {
+          {items.map((pay) => {
             const expectedTotal = getExpectedPembayaranTotal(pay);
             const sisa = Math.max(0, expectedTotal - pay.jumlahBayar);
             const waUrl =
@@ -200,7 +206,23 @@ export function PenghuniPembayaranTable({
         onOpenChange={(open) => {
           if (!open) setEditTarget(null);
         }}
-        onSuccess={() => router.refresh()}
+        onSuccess={(updated) => {
+          setItems((prev) =>
+            prev.map((row) =>
+              row.id === updated.id
+                ? {
+                    ...row,
+                    ...updated,
+                    jatuhTempo: updated.jatuhTempo ?? row.jatuhTempo,
+                    penghuni: row.penghuni,
+                  }
+                : row
+            )
+          );
+          startTransition(() => {
+            router.refresh();
+          });
+        }}
       />
 
       <PembayaranDeleteDialog
@@ -208,7 +230,12 @@ export function PenghuniPembayaranTable({
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null);
         }}
-        onSuccess={() => router.refresh()}
+        onSuccess={(deletedId) => {
+          setItems((prev) => prev.filter((row) => row.id !== deletedId));
+          startTransition(() => {
+            router.refresh();
+          });
+        }}
       />
     </>
   );

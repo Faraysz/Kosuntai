@@ -44,11 +44,22 @@ export interface PenghuniFormInitialData {
   status: string;
 }
 
+export interface SavedPenghuniPayload {
+  id: string;
+  nama: string;
+  noKamar: string;
+  noHp: string;
+  tipeSewa: string;
+  tarifBulanan: number;
+  tanggalMasuk: string;
+  status: string;
+}
+
 interface PenghuniFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialData?: PenghuniFormInitialData | null;
-  onSuccess: () => void;
+  onSuccess: (saved: SavedPenghuniPayload, isEdit: boolean) => void;
 }
 
 type PenghuniFormValues = z.input<typeof penghuniSchema>;
@@ -152,7 +163,7 @@ export function PenghuniFormDialog({
           : "Penghuni baru berhasil ditambahkan"
       );
       onOpenChange(false);
-      onSuccess();
+      onSuccess(payload.penghuni, isEditing);
     } catch {
       toast.error("Terjadi kesalahan jaringan. Coba lagi.");
     } finally {

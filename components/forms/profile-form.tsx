@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useForm } from "react-hook-form";
@@ -75,7 +75,9 @@ export function ProfileForm({ initialUser }: ProfileFormProps) {
       resetField("confirmPassword");
 
       toast.success("Profil admin berhasil diperbarui.");
-      router.refresh();
+      startTransition(() => {
+        router.refresh();
+      });
     } catch {
       toast.error("Gagal menghubungi server. Coba lagi.");
     } finally {

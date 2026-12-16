@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import prisma from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { updatePembayaranSchema } from "@/lib/validations";
@@ -218,6 +219,12 @@ export async function PATCH(
       }).catch((err) => console.error("Pelunasan email notify error:", err));
     }
 
+    revalidatePath("/");
+    revalidatePath("/pembayaran");
+    revalidatePath("/penghuni");
+    revalidatePath(`/penghuni/${existing.penghuniId}`);
+    revalidatePath("/laporan");
+
     return NextResponse.json({ pembayaran: updated });
   } catch (error) {
     console.error("PATCH /api/pembayaran/[id] error:", error);
@@ -239,22 +246,24 @@ export async function DELETE(
     }
 
     const { id } = await context.params;
-    const existing = await prisma.pembayaran.findFirst({
+    const deleted = await prisma.pembayaran.deleteMany({
       where: {
         id,
         penghuni: { userId: user.id },
       },
-      select: { id: true },
     });
 
-    if (!existing) {
+    if (deleted.count === 0) {
       return NextResponse.json(
         { error: "Data pembayaran tidak ditemukan" },
         { status: 404 }
       );
     }
 
-    await prisma.pembayaran.delete({ where: { id } });
+    revalidatePath("/");
+    revalidatePath("/pembayaran");
+    revalidatePath("/penghuni");
+    revalidatePath("/laporan");
 
     return NextResponse.json({ success: true });
   } catch (error) {

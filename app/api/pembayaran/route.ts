@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import prisma from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { pembayaranBatchSchema } from "@/lib/validations";
@@ -132,13 +133,33 @@ export async function POST(req: Request) {
       keterangan: data.keterangan,
     });
 
-    // 1. Cek duplikasi berdasarkan periodeKey
-    const existingByKey = await prisma.pembayaran.findMany({
+    const scheduleKeys = schedule.map((item) => item.periodeKey);
+    const hasDatedRange =
+      data.tipePeriode !== "bulanan" &&
+      schedule.some((item) => item.periodeMulai && item.periodeSelesai);
+
+    // 1. Cek duplikasi periodeKey & bentrok rentang tanggal dalam 1 query
+    const existingConflicts = await prisma.pembayaran.findMany({
       where: {
         penghuniId: penghuni.id,
-        periodeKey: { in: schedule.map((item) => item.periodeKey) },
+        ...(hasDatedRange
+          ? {
+              OR: [
+                { periodeKey: { in: scheduleKeys } },
+                {
+                  AND: [
+                    { periodeMulai: { not: null } },
+                    { periodeSelesai: { not: null } },
+                  ],
+                },
+              ],
+            }
+          : {
+              periodeKey: { in: scheduleKeys },
+            }),
       },
       select: {
+        periodeKey: true,
         tipePeriode: true,
         bulan: true,
         tahun: true,
@@ -147,6 +168,11 @@ export async function POST(req: Request) {
         periodeSelesai: true,
       },
     });
+
+    const keySet = new Set(scheduleKeys);
+    const existingByKey = existingConflicts.filter((r) =>
+      keySet.has(r.periodeKey)
+    );
 
     if (existingByKey.length > 0) {
       const conflictLabels = existingByKey
@@ -162,25 +188,9 @@ export async function POST(req: Request) {
       );
     }
 
-    // 2. Untuk harian / mingguan, cek juga bentrok rentang tanggal [periodeMulai, periodeSelesai)
-    if (data.tipePeriode !== "bulanan") {
-      const existingDated = await prisma.pembayaran.findMany({
-        where: {
-          penghuniId: penghuni.id,
-          periodeMulai: { not: null },
-          periodeSelesai: { not: null },
-        },
-        select: {
-          tipePeriode: true,
-          bulan: true,
-          tahun: true,
-          jumlahUnit: true,
-          periodeMulai: true,
-          periodeSelesai: true,
-        },
-      });
-
-      const overlapping = existingDated.filter((existing) =>
+    // 2. Untuk harian / mingguan, cek bentrok rentang tanggal [periodeMulai, periodeSelesai)
+    if (hasDatedRange) {
+      const overlapping = existingConflicts.filter((existing) =>
         schedule.some(
           (item) =>
             item.periodeMulai &&
@@ -207,27 +217,30 @@ export async function POST(req: Request) {
       }
     }
 
-    const created = await prisma.$transaction(
-      schedule.map((item) =>
-        prisma.pembayaran.create({
-          data: {
-            penghuniId: penghuni.id,
-            tipePeriode: item.tipePeriode,
-            periodeKey: item.periodeKey,
-            bulan: item.bulan,
-            tahun: item.tahun,
-            jumlahUnit: item.jumlahUnit,
-            periodeMulai: item.periodeMulai,
-            periodeSelesai: item.periodeSelesai,
-            jumlahBayar: item.jumlahBayar,
-            statusBayar: item.statusBayar,
-            tanggalBayar: item.tanggalBayar,
-            jatuhTempo: item.jatuhTempo,
-            keterangan: item.keterangan,
-          },
-        })
-      )
-    );
+    // Bulk insert dalam 1 round-trip database (bukan N insert berurutan)
+    const created = await prisma.pembayaran.createManyAndReturn({
+      data: schedule.map((item) => ({
+        penghuniId: penghuni.id,
+        tipePeriode: item.tipePeriode,
+        periodeKey: item.periodeKey,
+        bulan: item.bulan,
+        tahun: item.tahun,
+        jumlahUnit: item.jumlahUnit,
+        periodeMulai: item.periodeMulai,
+        periodeSelesai: item.periodeSelesai,
+        jumlahBayar: item.jumlahBayar,
+        statusBayar: item.statusBayar,
+        tanggalBayar: item.tanggalBayar,
+        jatuhTempo: item.jatuhTempo,
+        keterangan: item.keterangan,
+      })),
+    });
+
+    revalidatePath("/");
+    revalidatePath("/pembayaran");
+    revalidatePath("/penghuni");
+    revalidatePath(`/penghuni/${penghuni.id}`);
+    revalidatePath("/laporan");
 
     // Kirim notifikasi email ke pemilik kos jika ada pembayaran masuk (non-blocking)
     const totalPaidNow = created.reduce((sum, item) => sum + item.jumlahBayar, 0);

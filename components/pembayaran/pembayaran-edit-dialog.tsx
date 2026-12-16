@@ -97,7 +97,7 @@ function PembayaranEditDialogBody({
   target: EditablePembayaranItem;
   initialMode: "tambah" | "set";
   onOpenChange: (open: boolean) => void;
-  onSuccess: () => void;
+  onSuccess: (updated: EditablePembayaranItem) => void;
 }) {
   const expectedTotal = useMemo(
     () => getExpectedPembayaranTotal(target),
@@ -206,7 +206,11 @@ function PembayaranEditDialogBody({
           : "Catatan pembayaran berhasil diperbarui."
       );
       onOpenChange(false);
-      onSuccess();
+      onSuccess({
+        ...target,
+        ...payload.pembayaran,
+        penghuni: target.penghuni,
+      });
     } catch {
       toast.error("Gagal menghubungi server.");
     } finally {
@@ -493,7 +497,7 @@ export function PembayaranEditDialog({
   target: EditablePembayaranItem | null;
   initialMode?: "tambah" | "set";
   onOpenChange: (open: boolean) => void;
-  onSuccess: () => void;
+  onSuccess: (updated: EditablePembayaranItem) => void;
 }) {
   return (
     <Dialog open={Boolean(target)} onOpenChange={onOpenChange}>
@@ -517,7 +521,7 @@ export function PembayaranDeleteDialog({
 }: {
   target: EditablePembayaranItem | null;
   onOpenChange: (open: boolean) => void;
-  onSuccess: () => void;
+  onSuccess: (deletedId: string) => void;
 }) {
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -534,8 +538,9 @@ export function PembayaranDeleteDialog({
         return;
       }
       toast.success("Catatan pembayaran berhasil dihapus.");
+      const deletedId = target.id;
       onOpenChange(false);
-      onSuccess();
+      onSuccess(deletedId);
     } catch {
       toast.error("Gagal menghubungi server.");
     } finally {

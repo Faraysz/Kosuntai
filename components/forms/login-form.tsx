@@ -44,8 +44,7 @@ export function LoginForm() {
       }
 
       toast.success("Berhasil masuk ke Kosuntai");
-      router.push("/");
-      router.refresh();
+      router.replace("/");
     } catch {
       toast.error("Gagal menghubungi server. Coba lagi.");
     } finally {

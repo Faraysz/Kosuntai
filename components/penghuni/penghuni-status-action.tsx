@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { startTransition, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, LogOut, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
@@ -37,10 +37,11 @@ export function PenghuniStatusAction({
       if (nextStatus === "aktif") {
         toast.success(`${nama} diaktifkan kembali. Silakan catat sewa baru.`);
         router.push(`/pembayaran/baru?penghuniId=${id}`);
-        router.refresh();
       } else {
         toast.success(`${nama} ditandai sudah keluar.`);
-        router.refresh();
+        startTransition(() => {
+          router.refresh();
+        });
       }
     } catch {
       toast.error("Gagal menghubungi server.");

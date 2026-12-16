@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { startTransition, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -73,6 +73,13 @@ export function PembayaranManager({
   kosName?: string | null;
 }) {
   const router = useRouter();
+  const [items, setItems] = useState<PembayaranListItem[]>(initialData);
+  const [prevInitialData, setPrevInitialData] = useState(initialData);
+  if (initialData !== prevInitialData) {
+    setPrevInitialData(initialData);
+    setItems(initialData);
+  }
+
   const [search, setSearch] = useState("");
   const [tipeFilter, setTipeFilter] = useState("semua");
   const [bulanFilter, setBulanFilter] = useState("semua");
@@ -91,13 +98,13 @@ export function PembayaranManager({
 
   const tahunOptions = useMemo(() => {
     const set = new Set<number>();
-    initialData.forEach((p) => set.add(p.tahun));
+    items.forEach((p) => set.add(p.tahun));
     return Array.from(set).sort((a, b) => b - a);
-  }, [initialData]);
+  }, [items]);
 
   const penghuniOptions = useMemo(() => {
     const map = new Map<string, { id: string; nama: string; noKamar: string }>();
-    initialData.forEach((item) => {
+    items.forEach((item) => {
       if (!map.has(item.penghuni.id)) {
         map.set(item.penghuni.id, item.penghuni);
       }
@@ -105,11 +112,11 @@ export function PembayaranManager({
     return Array.from(map.values()).sort((a, b) =>
       a.noKamar.localeCompare(b.noKamar)
     );
-  }, [initialData]);
+  }, [items]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return initialData.filter((item) => {
+    return items.filter((item) => {
       if (tipeFilter !== "semua" && item.tipePeriode !== tipeFilter) {
         return false;
       }
@@ -136,7 +143,7 @@ export function PembayaranManager({
       return true;
     });
   }, [
-    initialData,
+    items,
     search,
     tipeFilter,
     bulanFilter,
@@ -275,17 +282,17 @@ export function PembayaranManager({
               <EmptyState
                 icon={Receipt}
                 title={
-                  initialData.length === 0
+                  items.length === 0
                     ? "Belum ada catatan pembayaran"
                     : "Tidak ada pembayaran yang sesuai filter"
                 }
                 description={
-                  initialData.length === 0
+                  items.length === 0
                     ? "Catat pembayaran kos pertama (harian, mingguan, bulanan, atau DP) untuk mulai melacak pemasukan."
                     : "Ubah filter tipe, bulan, tahun, atau status untuk melihat transaksi lainnya."
                 }
                 action={
-                  initialData.length === 0 ? (
+                  items.length === 0 ? (
                     <Button asChild size="sm">
                       <Link href="/pembayaran/baru">
                         <Plus className="h-4 w-4" />
@@ -470,7 +477,23 @@ export function PembayaranManager({
         onOpenChange={(open) => {
           if (!open) setEditTarget(null);
         }}
-        onSuccess={() => router.refresh()}
+        onSuccess={(updated) => {
+          setItems((prev) =>
+            prev.map((row) =>
+              row.id === updated.id
+                ? {
+                    ...row,
+                    ...updated,
+                    jatuhTempo: updated.jatuhTempo ?? row.jatuhTempo,
+                    penghuni: row.penghuni,
+                  }
+                : row
+            )
+          );
+          startTransition(() => {
+            router.refresh();
+          });
+        }}
       />
 
       <PembayaranDeleteDialog
@@ -478,7 +501,12 @@ export function PembayaranManager({
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null);
         }}
-        onSuccess={() => router.refresh()}
+        onSuccess={(deletedId) => {
+          setItems((prev) => prev.filter((row) => row.id !== deletedId));
+          startTransition(() => {
+            router.refresh();
+          });
+        }}
       />
     </div>
   );
