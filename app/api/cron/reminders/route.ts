@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, connection } from "next/server";
 import prisma from "@/lib/db";
 import { getUserDashboardAndReminders } from "@/lib/reminders";
 import {
@@ -7,9 +7,20 @@ import {
   sendEmail,
 } from "@/lib/email";
 
+export const maxDuration = 60;
+
 export async function GET(req: Request) {
+  await connection();
+
   try {
     const cronSecret = process.env.CRON_SECRET;
+    const isProd = process.env.VERCEL === "1" || process.env.NODE_ENV === "production";
+    if (!cronSecret && isProd) {
+      return NextResponse.json(
+        { error: "CRON_SECRET belum dikonfigurasi pada server production." },
+        { status: 500 }
+      );
+    }
     if (cronSecret) {
       const authHeader = req.headers.get("authorization");
       if (authHeader !== `Bearer ${cronSecret}`) {

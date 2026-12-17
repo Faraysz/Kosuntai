@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { revalidatePath } from "next/cache";
 import prisma from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
@@ -211,12 +211,19 @@ export async function PATCH(
         statusBayar: updated.statusBayar,
         isPelunasan: true,
       });
-      void sendEmail({
-        to: user.email,
-        subject: emailContent.subject,
-        html: emailContent.html,
-        text: emailContent.text,
-      }).catch((err) => console.error("Pelunasan email notify error:", err));
+      const recipientEmail = user.email;
+      after(async () => {
+        try {
+          await sendEmail({
+            to: recipientEmail,
+            subject: emailContent.subject,
+            html: emailContent.html,
+            text: emailContent.text,
+          });
+        } catch (err) {
+          console.error("Pelunasan email notify error:", err);
+        }
+      });
     }
 
     revalidatePath("/");
